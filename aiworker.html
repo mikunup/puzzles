@@ -1,0 +1,510 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Claude Codeで複数のGitHub Issueを、Fableの振り分け担当（dispatcher）とOpusの実行担当（taskworker）で並列に処理する仕組みの説明。使い方、役割、振り分けのルール、衝突しない仕組み、結果の見方。">
+<title>AIワーカー｜Issueの並列処理</title>
+<style>
+* { box-sizing:border-box; }
+html { scroll-behavior:smooth; }
+body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue","Hiragino Kaku Gothic ProN","Noto Sans JP",Meiryo,sans-serif; line-height:1.85; overflow-wrap:anywhere; }
+.skip-link { position:fixed; top:12px; left:12px; padding:8px 16px; background:#ffffff; transform:translateY(-160%); z-index:10; }
+.skip-link:focus { transform:translateY(0); }
+.layout { margin:auto; display:grid; align-items:start; }
+.sidebar { position:sticky; top:0; max-height:100dvh; overflow:auto; border-right:1px solid var(--line); padding:38px 22px 28px 0; }
+.brand { display:flex; align-items:center; gap:10px; font-size:12px; font-weight:700; letter-spacing:.08em; }
+.mark { margin-right:5px; background:var(--green); }
+.sidebar p { font-size:12px; color:var(--muted); margin:16px 0 28px; }
+nav ul { list-style:none; padding:0; margin:0; }
+nav a { display:block; padding:9px 10px; border-radius:5px; font-size:12px; text-decoration:none; }
+nav a:hover { background:var(--hover); }
+nav .num { font-family:ui-monospace,SFMono-Regular,Consolas,monospace; color:var(--brown); margin-right:8px; }
+main { min-width:0; padding-top:36px; }
+.eyebrow { font-size:11px; font-weight:700; letter-spacing:.2em; color:var(--brown); margin:0 0 14px; }
+h1 { font-size:clamp(32px,4.5vw,51px); line-height:1.4; margin:0 0 18px; }
+.lead { color:var(--muted); font-size:15px; max-width:76ch; }
+.header-links { display:flex; flex-wrap:wrap; gap:20px; font-size:12px; margin:22px 0 32px; }
+section { border-top:1px solid var(--line); padding:30px 0 36px; scroll-margin-top:20px; }
+h2 { font-size:23px; margin:0 0 20px; display:flex; align-items:baseline; gap:12px; }
+h2 .num { font:13px ui-monospace,SFMono-Regular,Consolas,monospace; color:var(--brown); }
+h3 { font-size:17px; margin:28px 0 12px; }
+p, li { font-size:14px; }
+p { margin:0 0 14px; }
+section > p, section > ul, section > ol { color:var(--muted); max-width:76ch; }
+section li { margin-bottom:8px; }
+strong { color:var(--ink); }
+code { font:12.5px ui-monospace,SFMono-Regular,Consolas,monospace; background:#ffffff; border:1px solid var(--line); border-radius:3px; padding:1px 5px; color:var(--ink); }
+pre { margin:0 0 18px; padding:16px 20px; background:#ffffff; border:1px solid var(--line); border-radius:12px; overflow-x:auto; font:12.5px/1.8 ui-monospace,SFMono-Regular,Consolas,monospace; color:var(--ink); }
+pre code { border:0; padding:0; background:none; }
+.table-wrap { overflow-x:auto; margin:0 0 18px; background:#ffffff; border:1px solid var(--line); border-radius:12px; }
+table { width:100%; border-collapse:collapse; font-size:13px; }
+th, td { text-align:left; vertical-align:top; padding:11px 14px; border-bottom:1px solid var(--line); }
+tr:last-child td { border-bottom:0; }
+td ul { margin:0; padding-left:18px; }
+td li { font-size:13px; margin-bottom:6px; }
+th { font-size:12px; color:var(--brown); font-weight:700; white-space:nowrap; }
+.keep-first td:first-child, .keep-last td:last-child { white-space:nowrap; overflow-wrap:normal; }
+.note { padding:16px 20px; border-left:3px solid var(--brown); background:#eaece3; border-radius:0 8px 8px 0; font-size:13px; max-width:76ch; }
+.note p:last-child { margin-bottom:0; }
+
+/* 全体の流れの図 */
+.flow { background:#ffffff; border:1px solid var(--line); border-radius:12px; padding:24px; margin:0 0 22px; }
+.node { border:1px solid var(--line); border-radius:9px; padding:12px 16px; background:var(--paper); font-size:13px; }
+.node .who { display:block; font-size:11px; font-weight:700; letter-spacing:.12em; color:var(--brown); }
+.node strong { display:block; font-size:14px; }
+.node .what { display:block; color:var(--muted); font-size:12px; }
+.node.main { border-color:var(--green); }
+.node.hold { border-style:dashed; background:#ffffff; }
+.node.pr { background:#ffffff; }
+.arrow { text-align:center; color:var(--brown); font-size:16px; line-height:1; padding:8px 0; }
+.arrow .label { font-size:11px; color:var(--muted); margin-left:6px; }
+.lanes { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+.lane { display:flex; flex-direction:column; }
+.lane .spacer { flex:1; }
+.steps { counter-reset:step; list-style:none; padding:0; margin:0; max-width:76ch; }
+.steps li { counter-increment:step; position:relative; padding-left:34px; color:var(--muted); }
+.steps li::before { content:counter(step,decimal-leading-zero); position:absolute; left:0; top:1px; font:12px ui-monospace,SFMono-Regular,Consolas,monospace; color:var(--brown); }
+
+/* worktreeの図 */
+.tree { background:#ffffff; border:1px solid var(--line); border-radius:12px; padding:24px; margin:0 0 22px; }
+.tree .root { max-width:520px; margin:0 auto; text-align:center; }
+.tree .branches { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin-top:4px; }
+.tree .node code { background:var(--paper); }
+
+/* Issue・ブランチ・PRの1対1の図 */
+.pairs { display:grid; gap:10px; margin:0 0 22px; }
+.pair { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); align-items:center; gap:8px; background:#ffffff; border:1px solid var(--line); border-radius:12px; padding:12px; }
+.pair span { position:relative; padding:8px 10px; border:1px solid var(--line); border-radius:5px; font-size:12px; text-align:center; background:var(--paper); }
+.pair span + span::before { content:"→"; position:absolute; left:-10px; top:50%; transform:translate(-50%,-50%); color:var(--brown); font-size:12px; }
+.pair .issue { font-weight:700; color:var(--green); }
+
+.status { display:inline-block; font:12px ui-monospace,SFMono-Regular,Consolas,monospace; padding:1px 8px; border-radius:5px; border:1px solid var(--line); background:var(--paper); white-space:nowrap; }
+.status.done { color:var(--green); border-color:var(--green); }
+.status.blocked, .status.confirm { color:var(--brown); border-color:var(--brown); }
+
+footer { border-top:1px solid var(--line); padding:22px 0 35px; display:flex; flex-wrap:wrap; justify-content:space-between; gap:12px; font-size:11px; color:var(--muted); }
+
+@media (max-width:760px) {
+  .sidebar p { margin:12px 0; }
+  nav ul { display:flex; flex-wrap:wrap; gap:3px 8px; }
+  nav a { padding:5px 0; margin-right:10px; }
+  main { padding-top:28px; }
+  h2 { font-size:20px; }
+  .lanes, .tree .branches { grid-template-columns:minmax(0,1fr); }
+  .pair { grid-template-columns:minmax(0,1fr); }
+  .pair span + span::before { content:"↓"; left:50%; top:-9px; transform:translate(-50%,-50%); }
+  .flow, .tree { padding:16px; }
+  .table-wrap table { min-width:560px; }
+}
+@media print {
+  .layout { display:block; width:100%; }
+  .sidebar, .skip-link { display:none; }
+  main { padding:0; }
+  section, .flow, .tree, .pair, .table-wrap { break-inside:avoid; }
+}
+</style>
+<!-- bases:styles:start -->
+<style>
+/* puzzles共通基準。sync_styles.mjsで各HTMLに埋め込む。実行時の読み込みは不要。 */
+:root {
+  color-scheme: light;
+  --green: #044523;
+  --brown: #7e513c;
+  --paper: #f6f5ef;
+  --ink: #203a2c;
+  --muted: #627067;
+  --line: #dce2d9;
+  --focus: #b07854;
+  --hover: #eaf0e8;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { background: var(--paper); color: var(--ink); }
+button, input, textarea, select { font-family: inherit; }
+a { color: var(--green); text-underline-offset: 4px; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
+button:disabled { cursor: default; }
+.mark {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  border-radius: 3px;
+  box-shadow: 5px -5px 0 var(--brown);
+}
+
+/* 選択は深緑・太字・下辺線で示し、塗りと文字の下線は付けない（outline.html型）。横スクロール内でもフォーカスを見せる。 */
+[role="tab"][aria-selected="true"] {
+  background: transparent;
+  color: var(--green);
+  border-bottom-color: var(--green);
+  font-weight: 700;
+  text-decoration: none;
+}
+[role="tab"][aria-selected="true"] .num,
+[role="tab"][aria-selected="true"] .number { color: var(--brown); }
+[role="tablist"] [role="tab"]:focus-visible { outline-offset: -3px; }
+[role="tablist"] { min-width: 0; }
+[role="tabpanel"] { min-width: 0; }
+
+/* 画面全体の幅を編集に使う。既存の全幅エディターには余白を重ねない。 */
+@media screen {
+  body[data-layout="sheet"] > header,
+  body[data-layout="sheet"] > main,
+  body[data-layout="sheet"] > footer {
+    width: calc(100% - 48px);
+    margin-inline: auto;
+  }
+  body[data-layout="document"] .layout {
+    width: min(1440px, calc(100% - 64px));
+    gap: 40px;
+    grid-template-columns: 220px minmax(0, 1fr);
+  }
+  body[data-layout="document"] main > section > p { max-width: 76ch; }
+  body[data-layout="workspace"] .workspace-head,
+  body[data-layout="workspace"] .doc-head { flex-wrap: wrap; }
+  body[data-layout="workspace"] .focus-bar { flex-wrap: wrap; }
+  body[data-layout="workspace"] .tabsbar > .tabs { flex: 1 1 auto; }
+  body[data-layout="workspace"] .editor { min-width: 0; }
+  body[data-layout="workspace"] .doc-title { flex: 1 1 240px; width: auto; }
+  body[data-layout="workspace"] #panel { font-size: 12px; white-space: nowrap; }
+  body[data-layout="workspace"] :is(.doc-title, #model-title, .workspace-title input):focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
+@media screen and (max-width: 900px) {
+  body[data-layout="document"] .layout {
+    width: calc(100% - 40px);
+    gap: 24px;
+    grid-template-columns: 180px minmax(0, 1fr);
+  }
+}
+@media screen and (max-width: 760px) {
+  body > header { flex-wrap: wrap; }
+  body[data-layout="sheet"] > header,
+  body[data-layout="sheet"] > main,
+  body[data-layout="sheet"] > footer { width: calc(100% - 36px); }
+  body[data-layout="document"] .layout {
+    width: calc(100% - 36px);
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  body[data-layout="document"] .sidebar {
+    position: static;
+    max-height: none;
+    overflow: visible;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    padding: 24px 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+<!-- bases:styles:end -->
+</head>
+<body data-layout="document" id="top">
+<a class="skip-link" href="#main-content">本文へスキップ</a>
+<div class="layout">
+<aside class="sidebar" aria-label="AIワーカーの目次">
+  <div class="brand"><span class="mark" aria-hidden="true"></span>HOW TO</div>
+  <p>AIワーカー<br>複数のIssueを並列で処理する仕組み</p>
+  <nav aria-label="目次">
+    <ul>
+      <li><a href="#usage"><span class="num">01</span>使い方</a></li>
+      <li><a href="#flow"><span class="num">02</span>全体の流れ</a></li>
+      <li><a href="#roles"><span class="num">03</span>役割</a></li>
+      <li><a href="#dispatch"><span class="num">04</span>振り分けのルール</a></li>
+      <li><a href="#isolation"><span class="num">05</span>衝突しない仕組み</a></li>
+      <li><a href="#worker"><span class="num">06</span>taskworkerの作業</a></li>
+      <li><a href="#result"><span class="num">07</span>結果の見方</a></li>
+      <li><a href="#cleanup"><span class="num">08</span>片付け</a></li>
+      <li><a href="#issue"><span class="num">09</span>Issueの書き方</a></li>
+      <li><a href="#trouble"><span class="num">10</span>困ったとき</a></li>
+      <li><a href="#notes"><span class="num">11</span>注意と関連ファイル</a></li>
+    </ul>
+  </nav>
+</aside>
+
+<main id="main-content" tabindex="-1">
+  <p class="eyebrow">CLAUDE CODE ／ AI WORKER</p>
+  <h1>複数のIssueを並列で処理する</h1>
+  <p class="lead">Claude Codeに複数のGitHub Issueをまとめて渡すと、AIがIssueを振り分け、Issueごとに別の作業場所で同時に実装し、それぞれPRを作ります。このページでは、仕組み、使い方、結果の見方、困ったときの対応を説明します。</p>
+  <div class="header-links">
+    <a href="aiworker.md">Markdown版（aiworker.md）↗</a>
+    <a href="adr/html/adr-0014-parallelize-issues-with-subagents.html">決定の理由（ADR-0014）↗</a>
+    <a href="README.html">資料・ツール一覧 ↗</a>
+  </div>
+
+  <section id="usage" aria-labelledby="usage-title">
+    <h2 id="usage-title"><span class="num">01</span>使い方</h2>
+    <p>Claude Codeで、処理したいIssue番号を並べて実行します。</p>
+    <pre><code>/run-issues 12 13 14</code></pre>
+    <p>同時に動かす数を減らしたいときは、指示を添えます。</p>
+    <pre><code>/run-issues 12 13 14 15 16 同時実行は2件まで</code></pre>
+    <p>終わると、Issueごとの結果（PRのURL・確認結果）と、今回は実行しなかったIssue、確認したいことの一覧が表示されます。PRを確認して、問題がなければマージします。</p>
+  </section>
+
+  <section id="flow" aria-labelledby="flow-title">
+    <h2 id="flow-title"><span class="num">02</span>全体の流れ</h2>
+    <div class="flow" role="img" aria-label="利用者が /run-issues を実行し、dispatcherが振り分け、taskworkerが #12 と #13 を並列に実装してPRを作り、#14 は保留になり、dispatcherが結果をまとめて報告する流れ">
+      <div class="node"><span class="who">利用者</span><strong><code>/run-issues 12 13 14</code></strong></div>
+      <div class="arrow" aria-hidden="true">↓</div>
+      <div class="node main"><span class="who">DISPATCHER ／ Fable・medium</span><strong>Issueを読んで振り分ける</strong><span class="what">変更するファイル・依存関係を調べ、実行・保留・要確認に分ける</span></div>
+      <div class="lanes">
+        <div class="lane">
+          <div class="arrow" aria-hidden="true">↓<span class="label">実行</span></div>
+          <div class="node main"><span class="who">TASKWORKER ／ Opus・high</span><strong>#12 を実装</strong><span class="what">専用のworktreeとブランチ</span></div>
+          <div class="arrow" aria-hidden="true">↓</div>
+          <div class="node pr"><strong>PR（Closes #12）</strong></div>
+        </div>
+        <div class="lane">
+          <div class="arrow" aria-hidden="true">↓<span class="label">実行</span></div>
+          <div class="node main"><span class="who">TASKWORKER ／ Opus・high</span><strong>#13 を実装</strong><span class="what">専用のworktreeとブランチ</span></div>
+          <div class="arrow" aria-hidden="true">↓</div>
+          <div class="node pr"><strong>PR（Closes #13）</strong></div>
+        </div>
+        <div class="lane">
+          <div class="arrow" aria-hidden="true">↓<span class="label">保留</span></div>
+          <div class="node hold"><span class="who">HOLD</span><strong>#14</strong><span class="what">次の回に回す</span></div>
+          <div class="spacer"></div>
+        </div>
+      </div>
+      <div class="arrow" aria-hidden="true">↓</div>
+      <div class="node main"><span class="who">DISPATCHER</span><strong>結果をまとめて利用者に報告</strong></div>
+    </div>
+    <ol class="steps">
+      <li><code>/run-issues</code> が、振り分け担当の <strong>dispatcher</strong> を起動します。</li>
+      <li>dispatcherがIssueを読み、変更するファイルや依存関係を調べて、「実行」「保留」「要確認」に分けます。</li>
+      <li>実行するIssueごとに、実行担当の <strong>taskworker</strong> を同時に起動します。taskworkerはそれぞれ専用の作業場所（worktree）とブランチで実装し、確認コマンドを実行して、PRを作ります。</li>
+      <li>dispatcherが全員の報告をまとめて、利用者に返します。</li>
+    </ol>
+  </section>
+
+  <section id="roles" aria-labelledby="roles-title">
+    <h2 id="roles-title"><span class="num">03</span>役割</h2>
+    <div class="table-wrap">
+      <table class="keep-first keep-last">
+        <thead><tr><th scope="col">役割</th><th scope="col">モデル</th><th scope="col">すること</th><th scope="col">しないこと</th><th scope="col">定義ファイル</th></tr></thead>
+        <tbody>
+          <tr><td><code>/run-issues</code></td><td>利用中の会話のモデル</td><td>dispatcherを起動し、結果を伝える</td><td>Issueを読む・振り分ける</td><td><a href=".claude/skills/run-issues/SKILL.md">SKILL.md</a></td></tr>
+          <tr><td>dispatcher</td><td>Fable（effort medium）</td><td>Issueを読む、振り分ける、ブランチ名・変更範囲・ADR番号を決める、taskworkerを起動する、結果をまとめる</td><td>ファイルの変更、コミット、PRの作成</td><td><a href=".claude/agents/dispatcher.md">dispatcher.md</a></td></tr>
+          <tr><td>taskworker</td><td>Opus（effort high）</td><td>Issue 1件を実装し、確認・コミット・プッシュ・PR作成まで行う</td><td>ほかのIssueの作業、マージ、Issueのクローズ</td><td><a href=".claude/agents/taskworker.md">taskworker.md</a></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>振り分けは複数のIssueを見比べる判断なので、最も能力の高いFableに任せます。調べて振り分けるだけで実装はしないので、effortは標準的なmediumにします。実装は1件のIssueを深く進める作業なので、Opusを高いeffortで動かします。</p>
+  </section>
+
+  <section id="dispatch" aria-labelledby="dispatch-title">
+    <h2 id="dispatch-title"><span class="num">04</span>振り分けのルール</h2>
+    <p>dispatcherは、Issueを次の3つに分けます。</p>
+    <div class="table-wrap">
+      <table class="keep-first">
+        <thead><tr><th scope="col">区分</th><th scope="col">当てはまるIssue</th><th scope="col">どうなるか</th></tr></thead>
+        <tbody>
+          <tr><td><strong>実行</strong></td><td>ほかの実行Issueと変更するファイルが重ならない</td><td>今回taskworkerが実装し、PRを作る</td></tr>
+          <tr><td><strong>保留</strong></td><td>まだマージされていないIssueに依存する／ほかのIssueや作業中のPRと同じファイルを変更する</td><td>今回は実行しない。前のPRをマージしてから、もう一度 <code>/run-issues</code> で渡す</td></tr>
+          <tr><td><strong>要確認</strong></td><td>完了条件が読み取れない、内容が矛盾している</td><td>実行しない。確認したいことが表示されるので、Issueに書き足してから渡し直す</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <ul>
+      <li>同時に動くtaskworkerは、標準で <strong>4件まで</strong> です。それより多いときは4件ずつ順番に動かします。</li>
+      <li>重なるかどうか判断できないときは、保留にします。並列で衝突するより、次の回に回すほうを優先します。</li>
+      <li>次のファイルは複数の変更が集まりやすいので、同じ回に複数のIssueから変更しないようにします：<code>AGENTS.md</code>、<code>bases/base.css</code>、<code>bases/README.md</code>、ADRの一覧（<code>adr/README.md</code>・<code>adr/html/index.html</code>）。</li>
+    </ul>
+  </section>
+
+  <section id="isolation" aria-labelledby="isolation-title">
+    <h2 id="isolation-title"><span class="num">05</span>taskworker同士が衝突しない仕組み</h2>
+    <p>複数のtaskworkerが、1つのリポジトリで同時に作業します。手元の作業場所と、GitHub上のブランチ・PR・Issueを、それぞれIssueごとに分けることで、作業が混ざらないようにしています。同じファイルを同時に変更しないための振り分けは、<a href="#dispatch">振り分けのルール</a>で説明しています。</p>
+
+    <h3>1. 手元：作業場所を分ける</h3>
+    <div class="tree" role="img" aria-label="共有の .git の下に、利用者用のメインの作業ツリーと、taskworkerごとのworktreeが並ぶ図">
+      <div class="root node main"><span class="who">共有</span><strong><code>puzzles/.git</code></strong><span class="what">オブジェクトとリモートの情報は全員で共有</span></div>
+      <div class="arrow" aria-hidden="true">↓</div>
+      <div class="branches">
+        <div class="node"><span class="who">利用者用</span><strong>メインの作業ツリー</strong><span class="what"><code>main</code>。taskworkerは触らない</span></div>
+        <div class="node"><span class="who">taskworker #12 専用</span><strong>worktree A</strong><span class="what"><code>issue-12-xxx</code></span></div>
+        <div class="node"><span class="who">taskworker #13 専用</span><strong>worktree B</strong><span class="what"><code>issue-13-yyy</code></span></div>
+      </div>
+    </div>
+    <ul>
+      <li><strong>作業ツリーを分ける</strong>：taskworkerは <code>isolation: worktree</code> の指定で起動するので、1人に1つのgit worktreeが割り当てられます。worktreeは、同じリポジトリから作る別の作業フォルダーです。編集中のファイル、ステージング（index）、チェックアウト中のブランチがworktreeごとに分かれているので、ほかのtaskworkerの変更が混ざりません。</li>
+      <li><strong>ブランチを分ける</strong>：1件のIssueに1つのブランチ（<code>issue-&lt;番号&gt;-&lt;要約&gt;</code>）を使います。gitは同じブランチを2つのworktreeで同時にチェックアウトできないので、2人が同じブランチで作業することは起きません。</li>
+      <li><strong>リモートの取得は1回だけ</strong>：<code>.git</code> の中のリモートの情報（<code>refs/remotes/origin/*</code>）は、すべてのworktreeで共有しています。複数のtaskworkerが同時に <code>git fetch</code> を実行すると、同じ参照を書き換えようとして <code>cannot lock ref</code> で失敗することがあります。そこで、dispatcherが起動前に1回だけfetchし、そのときの <code>origin/main</code> のコミットIDを全taskworkerに渡します。taskworkerはfetchせず、そのコミットから作業ブランチを作ります。全員が同じコミットから作業を始めることにもなります。</li>
+      <li><strong>確認コマンドも自分のworktreeで動く</strong>：<code>node adr/build_index.mjs</code> などのスクリプトは、スクリプトが置かれた場所のファイルを扱います。taskworkerは自分のworktreeにあるスクリプトを実行するので、生成されるHTMLやMDも自分のworktreeの中だけで変わります。</li>
+      <li><strong>無関係なファイルを入れない</strong>：<code>test.json</code> のような未追跡のファイルは、新しいworktreeには複製されません。コミットするときも変更したファイルだけを <code>git add</code> で指定するので、ほかの変更がPRに混ざりません。</li>
+      <li><strong>利用者の作業場所には触らない</strong>：taskworkerは、利用者が使うメインの作業ツリー（<code>main</code>）では作業しません。メインの作業ツリーで起動されたと分かったら、何も変更せずに止まります。</li>
+    </ul>
+
+    <h3>2. GitHub：ブランチ・PR・Issueを1対1にする</h3>
+    <p>1件のIssueに対して、ブランチ・PRもそれぞれ1つだけ作ります。</p>
+    <div class="pairs" role="img" aria-label="Issue #12 はブランチ issue-12-xxx、PR、taskworker A に、Issue #13 はブランチ issue-13-yyy、PR、taskworker B に1対1で対応する図">
+      <div class="pair"><span class="issue">Issue #12</span><span>ブランチ <code>issue-12-xxx</code></span><span>PR（Closes #12）</span><span>taskworker A</span></div>
+      <div class="pair"><span class="issue">Issue #13</span><span>ブランチ <code>issue-13-yyy</code></span><span>PR（Closes #13）</span><span>taskworker B</span></div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">GitHubのもの</th><th scope="col">衝突を防ぐ方法</th></tr></thead>
+        <tbody>
+          <tr><td>ブランチ（push先）</td><td>taskworkerはそれぞれ自分のブランチにだけpushします。<code>main</code> へのpushと強制pushはしません。dispatcherは起動前に <code>git ls-remote</code> でリモートのブランチを確認し、名前が重ならないようにします。taskworkerも、同名のブランチがすでにある場合は上書きせずに止まります。</td></tr>
+          <tr><td>PR</td><td>1つのブランチから1つのPRを作るので、PR同士が重なりません。PRのマージは利用者だけが行います。</td></tr>
+          <tr><td>Issue</td><td>taskworkerは自分のIssueを読むだけで、ほかのIssueにはコメントもクローズもしません。Issueは、PRがマージされたときに本文の <code>Closes #番号</code> で自動的に閉じます。</td></tr>
+          <tr><td>ADR番号</td><td>dispatcherが実行前にIssueごとに番号を割り当てます。同時にADRを作っても番号が重なりません。</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>1件のIssueを渡すtaskworkerは1人だけで、1人のtaskworkerが扱うIssueも1件だけです。これはdispatcherが守ります。</p>
+  </section>
+
+  <section id="worker" aria-labelledby="worker-title">
+    <h2 id="worker-title"><span class="num">06</span>taskworkerの作業</h2>
+    <p>taskworkerは、1件のIssueを次の順で処理します。</p>
+    <ol class="steps">
+      <li>専用のworktreeにいることを確かめ、dispatcherが渡したコミット（起動前に取得した <code>origin/main</code>）から作業ブランチを作る。taskworker自身は <code>git fetch</code> しない</li>
+      <li>Issueの本文とコメントから完了条件をまとめる</li>
+      <li>変更するファイルを決める（dispatcherから渡された範囲の中だけ）</li>
+      <li><code>AGENTS.md</code> のルールに従って実装する</li>
+      <li>必要なら、dispatcherから割り当てられた番号で「提案中」のADRを作る</li>
+      <li>変更に応じた確認コマンドを実行する（<code>node bases/sync_styles.mjs --check</code>、<code>node adr/build_index.mjs --check</code>、<code>node build_model_markdown.mjs --check</code> など）</li>
+      <li>変更したファイルだけをコミットし、プッシュして、PRを作る（本文に <code>Closes #番号</code>）</li>
+    </ol>
+    <h3>止まる条件</h3>
+    <p>途中で次のことが起きたら、推測で進めずに止まり、理由を報告します。</p>
+    <ul>
+      <li>完了条件が不明確</li>
+      <li>渡された範囲の外のファイルを変更する必要がある</li>
+      <li>外部パッケージを追加する必要がある</li>
+      <li>ADRが必要だが番号を受け取っていない、またはADRが必要か迷う</li>
+      <li>確認コマンドが、3回直しても通らない</li>
+      <li>依存するIssueがまだマージされていない</li>
+    </ul>
+  </section>
+
+  <section id="result" aria-labelledby="result-title">
+    <h2 id="result-title"><span class="num">07</span>結果の見方</h2>
+    <p>最後に、次のような報告が表示されます。</p>
+    <pre><code>## 実行結果
+
+| Issue | 状態 | PR | 確認 | ADR |
+| --- | --- | --- | --- | --- |
+| #12 タイトル | done | https://github.com/... | pass | none |
+| #13 タイトル | blocked | none | fail | none |
+
+## 保留（次の回に回したIssue）
+
+| Issue | 理由 | 再実行できる条件 |
+| --- | --- | --- |
+| #14 タイトル | #12 と同じ outline.html を変更する | #12 のPRをマージした後 |
+
+## 利用者に確認したいこと
+
+- #13：〜の扱いをどちらにするか</code></pre>
+    <div class="table-wrap">
+      <table class="keep-first">
+        <thead><tr><th scope="col">状態</th><th scope="col">意味</th><th scope="col">利用者がすること</th></tr></thead>
+        <tbody>
+          <tr><td><span class="status done">done</span></td><td>PRまで作成した</td><td>PRをレビューしてマージする</td></tr>
+          <tr><td><span class="status blocked">blocked</span></td><td>途中で止まった</td><td>理由を読み、Issueや環境を直してから渡し直す</td></tr>
+          <tr><td><span class="status confirm">needs-confirmation</span></td><td>判断が必要で止まった</td><td>質問に答え、Issueに書き足してから渡し直す</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="cleanup" aria-labelledby="cleanup-title">
+    <h2 id="cleanup-title"><span class="num">08</span>worktreeとブランチの片付け</h2>
+    <p>PRをマージ・クローズしても、手元のworktreeとブランチは消えません。マージやクローズはGitHub上の操作で、手元の <code>.git</code> には何も起きないためです。</p>
+    <div class="table-wrap">
+      <table class="keep-first">
+        <thead><tr><th scope="col">もの</th><th scope="col">マージ・クローズで消えるか</th><th scope="col">片付け方</th></tr></thead>
+        <tbody>
+          <tr><td>worktree（<code>.claude/worktrees/</code> の下）</td><td>消えない</td><td><code>node cleanup_worktrees.mjs</code>。放っておいても、Claude Codeが <code>cleanupPeriodDays</code> の日数が経ったものを定期的に片付ける</td></tr>
+          <tr><td>手元のブランチ（<code>issue-&lt;番号&gt;-*</code>）</td><td>消えない</td><td><code>node cleanup_worktrees.mjs</code></td></tr>
+          <tr><td>GitHub上のブランチ</td><td>消えない</td><td>GitHubの設定「Automatically delete head branches」を有効にすると、マージ時に消える</td></tr>
+          <tr><td>手元のリモート参照（<code>origin/issue-*</code>）</td><td>消えない</td><td><code>node cleanup_worktrees.mjs</code>（最後に <code>git fetch --prune</code> を実行する）</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>PRをマージしたあとは、次の順で片付けます。</p>
+    <pre><code>node cleanup_worktrees.mjs --check   # 消す対象と、残す理由を確認する
+node cleanup_worktrees.mjs           # 対象を削除する</code></pre>
+    <p>スクリプトは、PRに含まれない作業を消しません。</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">消すもの</th><th scope="col">残すもの</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><ul>
+              <li>PRがマージ済み・クローズ済みで、手元のブランチの先端がPRの先端と同じ <code>issue-*</code> のworktreeとブランチ</li>
+              <li>Claude Codeがworktreeの作成時に作り、使われずに残った <code>worktree-*</code> ブランチ（リモートにないコミットがないもの）</li>
+            </ul></td>
+            <td><ul>
+              <li>PRがない、またはPRが開いている</li>
+              <li>PRに含まれない手元のコミットがある</li>
+              <li>未コミットの変更や未追跡のファイルがある</li>
+              <li>ロックされている（実行中のtaskworkerの可能性がある）</li>
+            </ul></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p>ロックされたworktreeは、taskworkerが実行中でないことを確かめてから、<code>node cleanup_worktrees.mjs --unlock</code> で削除します。<code>.claude/worktrees/</code> は <code>.gitignore</code> に入れているので、メインの作業ツリーで未追跡のファイルとして表示されません。</p>
+  </section>
+
+  <section id="issue" aria-labelledby="issue-title">
+    <h2 id="issue-title"><span class="num">09</span>うまく動かすためのIssueの書き方</h2>
+    <ul>
+      <li><strong>完了条件を書く</strong>：「何ができたら完了か」を箇条書きにすると、taskworkerが止まりにくくなります。</li>
+      <li><strong>対象のファイルを書く</strong>：分かっていれば、変更するHTMLやスクリプトを書きます。dispatcherの振り分けが正確になります。</li>
+      <li><strong>依存を書く</strong>：ほかのIssueの後でないとできない場合は、「#12 の後で」と本文に書きます。</li>
+      <li><strong>1つのIssueに1つの目的</strong>：目的が複数あると、変更範囲が広がって保留になりやすくなります。</li>
+    </ul>
+  </section>
+
+  <section id="trouble" aria-labelledby="trouble-title">
+    <h2 id="trouble-title"><span class="num">10</span>困ったとき</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">起きたこと</th><th scope="col">対応</th></tr></thead>
+        <tbody>
+          <tr><td>実行中に、コマンドの許可を何度も求められる</td><td>許可を待つ間、そのtaskworkerは止まります。<code>git push</code> や <code>gh pr create</code> など、よく使うコマンドの許可を設定しておくと止まりにくくなります。</td></tr>
+          <tr><td>PR同士が衝突した</td><td>先に1つをマージし、もう1つのPRのブランチを <code>main</code> に合わせて直します。</td></tr>
+          <tr><td>ADRの一覧（<code>adr/README.md</code> など）が衝突した</td><td><code>main</code> に合わせたあと <code>node adr/build_index.mjs</code> を実行し直します。</td></tr>
+          <tr><td>「ADR番号の割り当てが必要」と表示された</td><td>ADRにするかを決め、Issueに「ADRが必要」と書き足してから渡し直します。</td></tr>
+          <tr><td>「worktreeで起動されていない」と表示された</td><td>taskworkerを <code>/run-issues</code> 以外から直接起動していないか確認します。</td></tr>
+          <tr><td>マージしたのに <code>git worktree list</code> にworktreeが残っている</td><td><code>node cleanup_worktrees.mjs --check</code> で残す理由を確認し、問題なければ <code>node cleanup_worktrees.mjs</code> を実行します。</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="notes" aria-labelledby="notes-title">
+    <h2 id="notes-title"><span class="num">11</span>注意と関連ファイル</h2>
+    <div class="note">
+      <p>同時に複数のAIが動くので、1件ずつ依頼するより一度に使うトークンが多くなります。</p>
+      <p>PRのレビューとマージは、必ず利用者が行います。AIはマージもIssueのクローズもしません。</p>
+      <p>この仕組みはClaude Code専用です。Codexで作業するときは、これまでどおり1件ずつ依頼します。</p>
+    </div>
+    <h3>関連ファイル</h3>
+    <ul>
+      <li><a href="adr/html/adr-0014-parallelize-issues-with-subagents.html">ADR-0014：複数のIssueをFableの振り分け担当とOpusの実行担当で並列に処理する</a></li>
+      <li><a href="AGENTS.md">AGENTS.md</a> — dispatcherとtaskworkerが従うリポジトリのルール</li>
+      <li><a href="aiworker.md">aiworker.md</a> — このページのMarkdown版</li>
+      <li><a href=".claude/skills/run-issues/SKILL.md">.claude/skills/run-issues/SKILL.md</a></li>
+      <li><a href=".claude/agents/dispatcher.md">.claude/agents/dispatcher.md</a></li>
+      <li><a href=".claude/agents/taskworker.md">.claude/agents/taskworker.md</a></li>
+      <li><a href="cleanup_worktrees.mjs">cleanup_worktrees.mjs</a> — マージ・クローズ後のworktreeとブランチの片付け</li>
+    </ul>
+  </section>
+
+  <footer>
+    <span>puzzles ／ AIワーカー</span>
+    <a href="#top">先頭へ ↑</a>
+  </footer>
+</main>
+</div>
+</body>
+</html>
