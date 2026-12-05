@@ -47,7 +47,7 @@ function flowMarkdown(html) {
   const output = [
     "# 業務フロー：請求書の発行",
     "`business_flow.html` の初期データから `node build_model_markdown.mjs` で生成。直接編集せず、HTMLを更新して再生成する。ブラウザ内だけの保存・編集内容は含まない。",
-    "行は情報項目またはステータス、列は担当・外部の主体を表す。実線は作業の流れ・情報の受け渡し、点線は参照・帳票とのやりとり。矢印は接続元 → 接続先。接続の「文字」は利用者が書いた分岐条件・補足で、空欄の接続の条件は記載されていない（推測で補わない）。配置は実行条件や権限を確定するものではない。",
+    "行は情報項目またはステータス、列は担当・外部の主体を表す。実線は作業の流れ・情報の受け渡し、点線は参照・帳票とのやりとり。矢印は接続元 → 接続先。接続の「文字」（分岐条件など）と「補足」は利用者が書いたもので、文字が空欄の接続の条件は記載されていない（推測で補わない）。配置は実行条件や権限を確定するものではない。",
   ];
   for (const [index, { id, data }] of flows.entries()) {
     const rows = identified(data.rows, "行");
@@ -72,7 +72,7 @@ function flowMarkdown(html) {
       "### 作業・帳票",
       table(["ID", "名前", "種類", "補足", "行ID", "担当・外部ID", "配置状態"], data.objects.map(object => [object.id, object.label, object.type === "doc" ? "帳票・外部資料" : "作業", object.note, object.placement?.row, object.placement?.col, object.placement ? "配置済み" : "未配置"])),
       "### 接続",
-      table(["ID", "接続元", "接続先", "文字", "意味", "描画経路"], data.edges.map(edge => [edge.id, objectName(edge.from), objectName(edge.to), String(edge.label ?? "").trim(), edge.style === "dashed" ? "参照・帳票とのやりとり（点線）" : "作業の流れ・情報の受け渡し（実線）", edge.route])),
+      table(["ID", "接続元", "接続先", "文字", "補足", "意味", "描画経路"], data.edges.map(edge => [edge.id, objectName(edge.from), objectName(edge.to), String(edge.label ?? "").trim(), String(edge.note ?? "").trim(), edge.style === "dashed" ? "参照・帳票とのやりとり（点線）" : "作業の流れ・情報の受け渡し（実線）", edge.route])),
     );
   }
   return output.join("\n\n") + "\n";

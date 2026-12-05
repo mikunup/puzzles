@@ -117,6 +117,8 @@
     .edge-label text { fill:var(--box-ink); font-size:11px; font-weight:700; letter-spacing:.02em; }
     .edge-label.selected rect { stroke:var(--focus); stroke-width:1.6; }
     .edge-label.selected text { fill:var(--focus); }
+    .edge-label text.edge-note { fill:var(--ink); font-weight:400; letter-spacing:0; paint-order:stroke; stroke:#fff; stroke-width:3px; stroke-linejoin:round; }
+    .edge-label.selected text.edge-note { fill:var(--focus); }
     .line-legend { border-top:1px solid var(--line); padding-top:10px; }
     .line-legend h3 { margin:0 0 4px; font-size:11px; color:var(--brown); }
     .line-meaning { margin:0; color:var(--muted); font-size:12px; line-height:1.8; }
@@ -253,6 +255,7 @@
       .edge.selected .line { stroke:var(--box-line); }
       .edge-label.selected rect { stroke:var(--box-line); stroke-width:1; }
       .edge-label.selected text { fill:var(--box-ink); }
+      .edge-label.selected text.edge-note { fill:var(--ink); }
     }
   </style>
 <!-- bases:styles:start -->
@@ -456,7 +459,7 @@ body[data-layout] .work-tabsbar > .work-tabs { flex:0 1 auto; }
     const axisTitle=key=>data.axisTitles?.[key]||AXIS_TITLES[key];
     const ROUTES = { auto: "自動", h: "横にまっすぐ", v: "縦にまっすぐ", vh: "縦 → 横", hv: "横 → 縦", below: "下を回る", above: "上を回る" };
     const STYLE_MEANINGS = { solid: "実線：作業の流れ・情報の受け渡し", dashed: "点線：参照・帳票とのやりとり" };
-    const EDGE_LABEL_NOTE = "矢印の文字は利用者が書いた分岐条件・補足です。文字のない矢印の条件は記載されていません（推測で補わない）。";
+    const EDGE_LABEL_NOTE = "矢印の文字（分岐条件など）と補足は利用者が書いたものです。文字のない矢印の条件は記載されていません（推測で補わない）。";
     // 初回表示用のサンプル（請求書の発行）
     const SAMPLE = () => ({
       schemaVersion:2,title: "請求書の発行",
@@ -501,7 +504,7 @@ body[data-layout] .work-tabsbar > .work-tabs { flex:0 1 auto; }
         { id: "e11", from: "n12", to: "n11", style: "solid", route: "auto" },
         { id: "e12", from: "n11", to: "n15", style: "solid", route: "auto" },
         { id: "e13", from: "n15", to: "n16", style: "dashed", route: "auto" },
-        { id: "e14", from: "n4", to: "n5", style: "solid", route: "above", label: "NG：差し戻し" },
+        { id: "e14", from: "n4", to: "n5", style: "solid", route: "above", label: "NG：差し戻し", note: "作成者へ戻して修正してもらう" },
       ],
     });
     // Requested invoice workflow: append once without replacing existing tabs.
@@ -808,7 +811,7 @@ body[data-layout] .work-tabsbar > .work-tabs { flex:0 1 auto; }
       }
       const edgeIds=new Set();out.edges=(Array.isArray(d.edges)?d.edges:[]).map(e=>{
         const id=str(e.id)||uid();if(edgeIds.has(id))throw Error("矢印IDが重複しています");edgeIds.add(id);
-        return {id,from:links.get(str(e.from))||str(e.from),to:links.get(str(e.to))||str(e.to),style:e.style==="dashed"?"dashed":"solid",route:ROUTES[e.route]?e.route:"auto",label:str(e.label).trim()};
+        return {id,from:links.get(str(e.from))||str(e.from),to:links.get(str(e.to))||str(e.to),style:e.style==="dashed"?"dashed":"solid",route:ROUTES[e.route]?e.route:"auto",label:str(e.label).trim(),note:str(e.note).trim()};
       });
       return cleanup(out);
     }
@@ -988,29 +991,39 @@ body[data-layout] .work-tabsbar > .work-tabs { flex:0 1 auto; }
         const a = box(e.from), b = box(e.to);
         if (!a || !b) continue;
         const d = route(a, b, e.route), on = sel?.type === "edge" && sel.id === e.id;
-        const tip = `${STYLE_MEANINGS[e.style]}（${byId(data.objects, e.from)?.label || "未入力"} → ${byId(data.objects, e.to)?.label || "未入力"}）${e.label?.trim() ? "：" + e.label.trim() : ""}`;
+        const tip = `${STYLE_MEANINGS[e.style]}（${byId(data.objects, e.from)?.label || "未入力"} → ${byId(data.objects, e.to)?.label || "未入力"}）${e.label?.trim() ? "：" + e.label.trim() : ""}${e.note?.trim() ? "（補足：" + e.note.trim() + "）" : ""}`;
         h += `<g class="edge ${e.style}${on ? " selected" : ""}${focusId&&e.from!==focusId&&e.to!==focusId?" focus-muted":""}" data-edge="${esc(e.id)}"><title>${esc(tip)}</title><path class="hit" d="${d}"/><path class="line" d="${d}" marker-end="url(#${on ? "ah-sel" : "ah"})"/></g>`;
       }
       if (temp) h += `<path class="temp" d="M${temp.x1},${temp.y1} L${temp.x2},${temp.y2}" marker-end="url(#ah-sel)"/>`;
       svg.innerHTML = h;
       drawEdgeLabels(svg);
     }
-    // 矢印の文字は線の中央に背景付きで描き、すべての線より手前に置く
+    // 矢印の文字は線の中央に背景付きで描き、補足はその下に小さく描く。どちらもすべての線より手前に置く
     function drawEdgeLabels(svg) {
       const NS = "http://www.w3.org/2000/svg";
       for (const g of svg.querySelectorAll(".edge")) {
-        const e = byId(data.edges, g.dataset.edge), text = e?.label?.trim();
-        if (!text) continue;
+        const e = byId(data.edges, g.dataset.edge), text = e?.label?.trim(), note = e?.note?.trim();
+        if (!text && !note) continue;
         const line = g.querySelector(".line"), p = line.getPointAtLength(line.getTotalLength() / 2);
         const label = document.createElementNS(NS, "g"), rect = document.createElementNS(NS, "rect"), t = document.createElementNS(NS, "text");
         label.setAttribute("class", "edge-label" + (g.classList.contains("selected") ? " selected" : "") + (g.classList.contains("focus-muted") ? " focus-muted" : ""));
         label.dataset.edge = e.id;
         t.setAttribute("x", p.x); t.setAttribute("y", p.y); t.setAttribute("text-anchor", "middle"); t.setAttribute("dominant-baseline", "central");
-        t.textContent = text;
-        const title = document.createElementNS(NS, "title"); title.textContent = g.querySelector("title")?.textContent || text;
+        t.textContent = text || "";
+        const title = document.createElementNS(NS, "title"); title.textContent = g.querySelector("title")?.textContent || text || note;
         label.append(title, rect, t); svg.append(label);
-        const bb = t.getBBox(), padX = 5, padY = 2;
-        rect.setAttribute("x", bb.x - padX); rect.setAttribute("y", bb.y - padY); rect.setAttribute("width", bb.width + padX * 2); rect.setAttribute("height", bb.height + padY * 2); rect.setAttribute("rx", 4);
+        const padX = 5, padY = 2;
+        let bottom = p.y;
+        if (text) {
+          const bb = t.getBBox();
+          rect.setAttribute("x", bb.x - padX); rect.setAttribute("y", bb.y - padY); rect.setAttribute("width", bb.width + padX * 2); rect.setAttribute("height", bb.height + padY * 2); rect.setAttribute("rx", 4);
+          bottom = bb.y + bb.height + padY;
+        } else rect.remove();
+        if (note) {
+          const n = document.createElementNS(NS, "text");
+          n.setAttribute("class", "edge-note"); n.setAttribute("x", p.x); n.setAttribute("y", text ? bottom + 3 : p.y); n.setAttribute("text-anchor", "middle"); n.setAttribute("dominant-baseline", text ? "hanging" : "central");
+          n.textContent = note; label.append(n);
+        }
       }
     }
     new ResizeObserver(() => drawEdges()).observe(board);
@@ -1021,7 +1034,7 @@ body[data-layout] .work-tabsbar > .work-tabs { flex:0 1 auto; }
       const unplaced=data.objects.filter(o=>!o.placement);
       const card=o=>`<div class="inventory-item${sel?.type==="object"&&sel.id===o.id?" selected":""}" data-item="${esc(o.id)}" tabindex="-1" role="button" aria-label="${esc(o.label)}を選択・ドラッグして配置" title="ドラッグしてマスへ移動"><span class="inventory-grip" aria-hidden="true">⠿</span><span class="inventory-content"><span class="inventory-name">${esc(o.label)||"未入力"}</span><code class="inventory-id">ID: ${esc(o.id)}</code></span></div>`;
       const group=(type,title)=>{const list=unplaced.filter(o=>o.type===type);return `<h3>${title}（${list.length}）</h3>`+list.map(card).join("");};
-      panel.innerHTML=`<div class="inventory-head"><h2>未配置オブジェクト</h2><button type="button" class="btn" id="items-open">＋ 一括追加</button></div><p class="inventory-help">ドラッグしてマスへ移動します。配置解除すると、同じIDのままここへ戻ります。</p><div class="inventory-list">${group("action","作業")}${group("doc","帳票")}${unplaced.length?"":'<p class="inventory-help">未配置のオブジェクトはありません。一括追加や複製で用意できます。</p>'}</div><div class="line-legend" aria-label="線の意味"><h3>線の意味</h3><p class="line-meaning">${Object.entries(STYLE_MEANINGS).map(([k,v])=>`<span class="ln${k==="dashed"?" dashed":""}" aria-hidden="true"></span>${v}`).join("<br>")}<br>矢印上の文字：利用者が書いた分岐条件・補足</p></div><details class="inventory-editor" id="selection-details" open><summary>選択オブジェクト・矢印の編集</summary><div id="selection-editor"></div></details>`;
+      panel.innerHTML=`<div class="inventory-head"><h2>未配置オブジェクト</h2><button type="button" class="btn" id="items-open">＋ 一括追加</button></div><p class="inventory-help">ドラッグしてマスへ移動します。配置解除すると、同じIDのままここへ戻ります。</p><div class="inventory-list">${group("action","作業")}${group("doc","帳票")}${unplaced.length?"":'<p class="inventory-help">未配置のオブジェクトはありません。一括追加や複製で用意できます。</p>'}</div><div class="line-legend" aria-label="線の意味"><h3>線の意味</h3><p class="line-meaning">${Object.entries(STYLE_MEANINGS).map(([k,v])=>`<span class="ln${k==="dashed"?" dashed":""}" aria-hidden="true"></span>${v}`).join("<br>")}<br>矢印上の文字・補足：利用者が書いた分岐条件・補足</p></div><details class="inventory-editor" id="selection-details" open><summary>選択オブジェクト・矢印の編集</summary><div id="selection-editor"></div></details>`;
       document.getElementById("items-open").addEventListener("click",openItems);
       panel.querySelectorAll(".inventory-item").forEach(el=>{el.addEventListener("pointerdown",ev=>startInventoryDrag(ev,el));el.addEventListener("pointermove",moveInventoryDrag);el.addEventListener("pointerup",endInventoryDrag);el.addEventListener("pointercancel",endInventoryDrag);});
       renderSelectionEditor();document.getElementById("selection-details").hidden=!sel;panel.querySelector(".inventory-list").scrollTop=listScroll;
@@ -1054,7 +1067,8 @@ body[data-layout] .work-tabsbar > .work-tabs { flex:0 1 auto; }
         const a = byId(placedObjects(), e.from), b = byId(placedObjects(), e.to);
         el.innerHTML =
           `<span class="i-kind">矢印</span><span>${esc(a.label)} → ${esc(b.label)}</span>` +
-          `<label class="i-field">文字（分岐条件・補足）<input id="i-edge-label" value="${esc(e.label)}" placeholder="例：OK／NG：差し戻し"></label>` +
+          `<label class="i-field">文字（分岐条件など）<input id="i-edge-label" value="${esc(e.label)}" placeholder="例：OK／NG：差し戻し"></label>` +
+          `<label class="i-field grow">補足<input id="i-edge-note" value="${esc(e.note)}" placeholder="例：作成者へ戻して修正してもらう"></label>` +
           `<span class="seg" id="i-style"><button data-v="solid" class="${e.style === "solid" ? "on" : ""}" title="${STYLE_MEANINGS.solid}"><span class="ln"></span>実線</button><button data-v="dashed" class="${e.style === "dashed" ? "on" : ""}" title="${STYLE_MEANINGS.dashed}"><span class="ln dashed"></span>点線</button></span>` +
           `<p class="line-meaning"><span class="ln${e.style === "dashed" ? " dashed" : ""}" aria-hidden="true"></span>${STYLE_MEANINGS[e.style]}</p>` +
           `<label class="i-field">経路<select id="i-route">${Object.entries(ROUTES).map(([k, v]) => `<option value="${k}"${k === e.route ? " selected" : ""}>${v}</option>`).join("")}</select></label>` +
@@ -1066,13 +1080,20 @@ body[data-layout] .work-tabsbar > .work-tabs { flex:0 1 auto; }
           ev.preventDefault(); e.label = labelInput.value.trim(); labelInput.value = e.label; save(); drawEdges(); focusCurrent();
         });
         labelInput.addEventListener("change", () => { e.label = labelInput.value.trim(); labelInput.value = e.label; save(); drawEdges(); });
+        const noteInput = document.getElementById("i-edge-note");
+        noteInput.addEventListener("input", ev => { e.note = ev.target.value; save(); drawEdges(); });
+        noteInput.addEventListener("keydown", ev => {
+          if (ev.isComposing || ev.keyCode === 229 || ev.key !== "Enter") return;
+          ev.preventDefault(); e.note = noteInput.value.trim(); noteInput.value = e.note; save(); drawEdges(); focusCurrent();
+        });
+        noteInput.addEventListener("change", () => { e.note = noteInput.value.trim(); noteInput.value = e.note; save(); drawEdges(); });
         el.querySelectorAll("#i-style button").forEach(btn => btn.addEventListener("click", () => { e.style = btn.dataset.v; save(); drawEdges(); renderInspector(); }));
         document.getElementById("i-route").addEventListener("change", ev => { e.route = ev.target.value; save(); drawEdges(); });
         document.getElementById("i-flip").addEventListener("click", () => { [e.from, e.to] = [e.to, e.from]; save(); drawEdges(); renderInspector(); });
         document.getElementById("i-del").addEventListener("click", deleteSelected);
       } else {
         sel = null;
-        el.innerHTML = `<span class="i-hint">マスの <b>＋</b> かダブルクリックで作業を追加 ・ 作業の右の <b>○</b> を別の作業までドラッグして矢印を引く ・ 作業をドラッグして別のマスへ移動 ・ 作業や矢印をクリックすると、ここで種類や線、矢印の文字を変更できます</span>`;
+        el.innerHTML = `<span class="i-hint">マスの <b>＋</b> かダブルクリックで作業を追加 ・ 作業の右の <b>○</b> を別の作業までドラッグして矢印を引く ・ 作業をドラッグして別のマスへ移動 ・ 作業や矢印をクリックすると、ここで種類や線、矢印の文字・補足を変更できます</span>`;
       }
     }
 
@@ -1371,7 +1392,7 @@ body[data-layout] .work-tabsbar > .work-tabs { flex:0 1 auto; }
         axes:{rows:{key:"rows",title:titleFor("rows"),label:"情報項目／ステータス",direction:"vertical",description:"各行は情報項目またはステータスを表します。"},columns:{key:"roles",title:titleFor("roles"),label:"みるもの（担当・外部）",direction:"horizontal",description:"各列は情報を見る、扱う担当者・部署・外部の主体を表します。"}},
         objects:"objectsは未配置・配置済みを含むすべてのオブジェクトです。同じIDのオブジェクトを移動します。placementがnullなら未配置、{row,col}なら配置済みです。複製は別IDを作ります。",
         references:{"objects.placement.row":"rows.id","objects.placement.col":"roles.id","edges.from":"objects.id（接続元）","edges.to":"objects.id（接続先）"},
-        edgeLabel:"edges.labelは矢印に表示する文字です。"+EDGE_LABEL_NOTE,
+        edgeLabel:"edges.labelは矢印に表示する文字（分岐条件など）、edges.noteは文字の下に表示する補足です。"+EDGE_LABEL_NOTE,
         objectTypes:{action:"作業",doc:"帳票・外部資料"},edgeStyles:{solid:"作業の流れ・情報の受け渡し",dashed:"参照・帳票とのやりとり"}
       }};
     }
@@ -1386,7 +1407,7 @@ body[data-layout] .work-tabsbar > .work-tabs { flex:0 1 auto; }
         "## 情報項目／ステータス（行）",markdownTable(["ID","名前","備考"],source.rows.map(r=>[m(r.id),m(r.name),m(r.remark)])),
         "## みるもの（列）",markdownTable(["ID","名前"],source.roles.map(r=>[m(r.id),m(r.name)])),
         "## オブジェクト一覧（同じIDで配置・解除）",markdownTable(["ID","名前","種類","補足","配置状態","行ID","列ID"],source.objects.map(o=>[m(o.id),m(o.label),o.type==="doc"?"帳票":"作業",m(o.note),o.placement?"配置済み":"未配置",m(o.placement?.row),m(o.placement?.col)])),
-        "## 接続（矢印）",markdownTable(["ID","接続元ID","接続先ID","文字（分岐条件・補足）","線の意味","経路"],source.edges.map(e=>[m(e.id),m(e.from),m(e.to),m(e.label),e.style==="dashed"?"点線：参照・帳票とのやりとり":"実線：作業の流れ・情報の受け渡し",m(ROUTES[e.route])]))
+        "## 接続（矢印）",markdownTable(["ID","接続元ID","接続先ID","文字（分岐条件など）","補足","線の意味","経路"],source.edges.map(e=>[m(e.id),m(e.from),m(e.to),m(e.label),m(e.note),e.style==="dashed"?"点線：参照・帳票とのやりとり":"実線：作業の流れ・情報の受け渡し",m(ROUTES[e.route])]))
       ].join("\n\n")+"\n";
     }
     function exportHtml(){
@@ -1399,7 +1420,7 @@ body[data-layout] .work-tabsbar > .work-tabs { flex:0 1 auto; }
         table("情報項目／ステータス（行）",["ID","名前","備考"],data.rows.map(r=>[text(r.id),text(r.name),text(r.remark)]))+
         table("みるもの（列）",["ID","名前"],data.roles.map(r=>[text(r.id),text(r.name)]))+
         table("オブジェクト一覧（同じIDで配置・解除）",["ID","名前","種類","補足","配置状態","行ID","列ID"],data.objects.map(o=>[text(o.id),text(o.label),o.type==="doc"?"帳票":"作業",text(o.note),o.placement?"配置済み":"未配置",text(o.placement?.row),text(o.placement?.col)]))+
-        table("接続（矢印）",["ID","接続元ID","接続先ID","文字（分岐条件・補足）","線の意味","経路"],data.edges.map(e=>[text(e.id),text(e.from),text(e.to),text(e.label),e.style==="dashed"?"点線：参照・帳票とのやりとり":"実線：作業の流れ・情報の受け渡し",text(ROUTES[e.route])]))+
+        table("接続（矢印）",["ID","接続元ID","接続先ID","文字（分岐条件など）","補足","線の意味","経路"],data.edges.map(e=>[text(e.id),text(e.from),text(e.to),text(e.label),text(e.note),e.style==="dashed"?"点線：参照・帳票とのやりとり":"実線：作業の流れ・情報の受け渡し",text(ROUTES[e.route])]))+
         '<script type="application/json" id="sequence-data">'+json+'</scr'+'ipt></body></html>';
     }
     function downloadExport(extension,content,mime){
