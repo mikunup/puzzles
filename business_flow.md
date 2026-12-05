@@ -2,7 +2,7 @@
 
 `business_flow.html` の初期データから `node build_model_markdown.mjs` で生成。直接編集せず、HTMLを更新して再生成する。ブラウザ内だけの保存・編集内容は含まない。
 
-行は情報項目またはステータス、列は担当・外部の主体を表す。実線は作業の流れ・情報の受け渡し、点線は参照・帳票とのやりとり。矢印は接続元 → 接続先。配置は実行条件や権限を確定するものではない。
+行は情報項目またはステータス、列は担当・外部の主体を表す。実線は作業の流れ・情報の受け渡し、点線は参照・帳票とのやりとり。矢印は接続元 → 接続先。接続の「文字」（分岐条件など）と「補足」は利用者が書いたもので、文字が空欄の接続の条件は記載されていない（推測で補わない）。配置は実行条件や権限を確定するものではない。
 
 ## 1. 請求書の発行（初期サンプル）
 
@@ -53,21 +53,22 @@
 
 ### 接続
 
-| ID | 接続元 | 接続先 | 意味 | 描画経路 |
-| --- | --- | --- | --- | --- |
-| e1 | 作成 [n1] | 登録 [n2] | 作業の流れ・情報の受け渡し（実線） | auto |
-| e2 | 登録 [n2] | 閲覧 [n3] | 参照・帳票とのやりとり（点線） | auto |
-| e3 | 登録 [n2] | 作成 [n5] | 参照・帳票とのやりとり（点線） | auto |
-| e4 | 作成 [n5] | 確認 [n4] | 作業の流れ・情報の受け渡し（実線） | auto |
-| e5 | 確認 [n4] | 確定 [n6] | 作業の流れ・情報の受け渡し（実線） | below |
-| e6 | 確定 [n6] | 請求書 [n7] | 参照・帳票とのやりとり（点線） | auto |
-| e7 | 請求書 [n7] | 登録 [n8] | 参照・帳票とのやりとり（点線） | auto |
-| e8 | 銀行明細 [n10] | 登録 [n9] | 参照・帳票とのやりとり（点線） | auto |
-| e9 | 補助元帳 [n14] | 作成 [n13] | 参照・帳票とのやりとり（点線） | auto |
-| e10 | 作成 [n13] | 振分 [n12] | 作業の流れ・情報の受け渡し（実線） | auto |
-| e11 | 振分 [n12] | 確認 [n11] | 作業の流れ・情報の受け渡し（実線） | auto |
-| e12 | 確認 [n11] | 更新 [n15] | 作業の流れ・情報の受け渡し（実線） | auto |
-| e13 | 更新 [n15] | 閲覧 [n16] | 参照・帳票とのやりとり（点線） | auto |
+| ID | 接続元 | 接続先 | 文字 | 補足 | 意味 | 描画経路 |
+| --- | --- | --- | --- | --- | --- | --- |
+| e1 | 作成 [n1] | 登録 [n2] |  |  | 作業の流れ・情報の受け渡し（実線） | auto |
+| e2 | 登録 [n2] | 閲覧 [n3] |  |  | 参照・帳票とのやりとり（点線） | auto |
+| e3 | 登録 [n2] | 作成 [n5] |  |  | 参照・帳票とのやりとり（点線） | auto |
+| e4 | 作成 [n5] | 確認 [n4] |  |  | 作業の流れ・情報の受け渡し（実線） | auto |
+| e5 | 確認 [n4] | 確定 [n6] | OK |  | 作業の流れ・情報の受け渡し（実線） | below |
+| e6 | 確定 [n6] | 請求書 [n7] |  |  | 参照・帳票とのやりとり（点線） | auto |
+| e7 | 請求書 [n7] | 登録 [n8] |  |  | 参照・帳票とのやりとり（点線） | auto |
+| e8 | 銀行明細 [n10] | 登録 [n9] |  |  | 参照・帳票とのやりとり（点線） | auto |
+| e9 | 補助元帳 [n14] | 作成 [n13] |  |  | 参照・帳票とのやりとり（点線） | auto |
+| e10 | 作成 [n13] | 振分 [n12] |  |  | 作業の流れ・情報の受け渡し（実線） | auto |
+| e11 | 振分 [n12] | 確認 [n11] |  |  | 作業の流れ・情報の受け渡し（実線） | auto |
+| e12 | 確認 [n11] | 更新 [n15] |  |  | 作業の流れ・情報の受け渡し（実線） | auto |
+| e13 | 更新 [n15] | 閲覧 [n16] |  |  | 参照・帳票とのやりとり（点線） | auto |
+| e14 | 確認 [n4] | 作成 [n5] | NG：差し戻し | 作成者へ戻して修正してもらう | 作業の流れ・情報の受け渡し（実線） | above |
 
 ## 2. 請求書の発行（状態別の行）
 
@@ -114,17 +115,17 @@
 
 ### 接続
 
-| ID | 接続元 | 接続先 | 意味 | 描画経路 |
-| --- | --- | --- | --- | --- |
-| invoice-edge-1 | 受注データ [invoice-object-order] | 請求データ作成 [invoice-object-draft] | 参照・帳票とのやりとり（点線） | auto |
-| invoice-edge-2 | 請求データ作成 [invoice-object-draft] | 請求データ確認 [invoice-object-check-data] | 作業の流れ・情報の受け渡し（実線） | auto |
-| invoice-edge-3 | 請求データ確認 [invoice-object-check-data] | 請求書作成依頼 [invoice-object-request] | 作業の流れ・情報の受け渡し（実線） | auto |
-| invoice-edge-4 | 請求書作成依頼 [invoice-object-request] | 請求データ確定 [invoice-object-finalize] | 作業の流れ・情報の受け渡し（実線） | auto |
-| invoice-edge-5 | 請求データ確定 [invoice-object-finalize] | 請求書作成 [invoice-object-issue] | 作業の流れ・情報の受け渡し（実線） | auto |
-| invoice-edge-6 | 請求書作成 [invoice-object-issue] | 請求書 [invoice-object-invoice] | 作業の流れ・情報の受け渡し（実線） | auto |
-| invoice-edge-7 | 請求書 [invoice-object-invoice] | 請求書確認 [invoice-object-check-invoice] | 参照・帳票とのやりとり（点線） | auto |
-| invoice-edge-8 | 請求書確認 [invoice-object-check-invoice] | 請求書送付 [invoice-object-send] | 作業の流れ・情報の受け渡し（実線） | auto |
-| invoice-edge-9 | 請求書送付 [invoice-object-send] | 請求書（お客様宛） [invoice-object-customer-invoice] | 作業の流れ・情報の受け渡し（実線） | auto |
+| ID | 接続元 | 接続先 | 文字 | 補足 | 意味 | 描画経路 |
+| --- | --- | --- | --- | --- | --- | --- |
+| invoice-edge-1 | 受注データ [invoice-object-order] | 請求データ作成 [invoice-object-draft] |  |  | 参照・帳票とのやりとり（点線） | auto |
+| invoice-edge-2 | 請求データ作成 [invoice-object-draft] | 請求データ確認 [invoice-object-check-data] |  |  | 作業の流れ・情報の受け渡し（実線） | auto |
+| invoice-edge-3 | 請求データ確認 [invoice-object-check-data] | 請求書作成依頼 [invoice-object-request] |  |  | 作業の流れ・情報の受け渡し（実線） | auto |
+| invoice-edge-4 | 請求書作成依頼 [invoice-object-request] | 請求データ確定 [invoice-object-finalize] |  |  | 作業の流れ・情報の受け渡し（実線） | auto |
+| invoice-edge-5 | 請求データ確定 [invoice-object-finalize] | 請求書作成 [invoice-object-issue] |  |  | 作業の流れ・情報の受け渡し（実線） | auto |
+| invoice-edge-6 | 請求書作成 [invoice-object-issue] | 請求書 [invoice-object-invoice] |  |  | 作業の流れ・情報の受け渡し（実線） | auto |
+| invoice-edge-7 | 請求書 [invoice-object-invoice] | 請求書確認 [invoice-object-check-invoice] |  |  | 参照・帳票とのやりとり（点線） | auto |
+| invoice-edge-8 | 請求書確認 [invoice-object-check-invoice] | 請求書送付 [invoice-object-send] |  |  | 作業の流れ・情報の受け渡し（実線） | auto |
+| invoice-edge-9 | 請求書送付 [invoice-object-send] | 請求書（お客様宛） [invoice-object-customer-invoice] |  |  | 作業の流れ・情報の受け渡し（実線） | auto |
 
 ## 3. 請求書の発行（情報単位）
 
@@ -166,14 +167,14 @@
 
 ### 接続
 
-| ID | 接続元 | 接続先 | 意味 | 描画経路 |
-| --- | --- | --- | --- | --- |
-| invoice-edge-1 | 受注データ [invoice-object-order] | 請求データ作成 [invoice-object-draft] | 参照・帳票とのやりとり（点線） | auto |
-| invoice-edge-2 | 請求データ作成 [invoice-object-draft] | 請求データ確認 [invoice-object-check-data] | 作業の流れ・情報の受け渡し（実線） | auto |
-| invoice-edge-3 | 請求データ確認 [invoice-object-check-data] | 請求書作成依頼 [invoice-object-request] | 作業の流れ・情報の受け渡し（実線） | auto |
-| invoice-edge-4 | 請求書作成依頼 [invoice-object-request] | 請求データ確定 [invoice-object-finalize] | 作業の流れ・情報の受け渡し（実線） | auto |
-| invoice-edge-5 | 請求データ確定 [invoice-object-finalize] | 請求書作成 [invoice-object-issue] | 作業の流れ・情報の受け渡し（実線） | auto |
-| invoice-edge-6 | 請求書作成 [invoice-object-issue] | 請求書 [invoice-object-invoice] | 作業の流れ・情報の受け渡し（実線） | auto |
-| invoice-edge-7 | 請求書 [invoice-object-invoice] | 請求書確認 [invoice-object-check-invoice] | 参照・帳票とのやりとり（点線） | auto |
-| invoice-edge-8 | 請求書確認 [invoice-object-check-invoice] | 請求書送付 [invoice-object-send] | 作業の流れ・情報の受け渡し（実線） | auto |
-| invoice-edge-9 | 請求書送付 [invoice-object-send] | 請求書（お客様宛） [invoice-object-customer-invoice] | 作業の流れ・情報の受け渡し（実線） | auto |
+| ID | 接続元 | 接続先 | 文字 | 補足 | 意味 | 描画経路 |
+| --- | --- | --- | --- | --- | --- | --- |
+| invoice-edge-1 | 受注データ [invoice-object-order] | 請求データ作成 [invoice-object-draft] |  |  | 参照・帳票とのやりとり（点線） | auto |
+| invoice-edge-2 | 請求データ作成 [invoice-object-draft] | 請求データ確認 [invoice-object-check-data] |  |  | 作業の流れ・情報の受け渡し（実線） | auto |
+| invoice-edge-3 | 請求データ確認 [invoice-object-check-data] | 請求書作成依頼 [invoice-object-request] |  |  | 作業の流れ・情報の受け渡し（実線） | auto |
+| invoice-edge-4 | 請求書作成依頼 [invoice-object-request] | 請求データ確定 [invoice-object-finalize] |  |  | 作業の流れ・情報の受け渡し（実線） | auto |
+| invoice-edge-5 | 請求データ確定 [invoice-object-finalize] | 請求書作成 [invoice-object-issue] |  |  | 作業の流れ・情報の受け渡し（実線） | auto |
+| invoice-edge-6 | 請求書作成 [invoice-object-issue] | 請求書 [invoice-object-invoice] |  |  | 作業の流れ・情報の受け渡し（実線） | auto |
+| invoice-edge-7 | 請求書 [invoice-object-invoice] | 請求書確認 [invoice-object-check-invoice] |  |  | 参照・帳票とのやりとり（点線） | auto |
+| invoice-edge-8 | 請求書確認 [invoice-object-check-invoice] | 請求書送付 [invoice-object-send] |  |  | 作業の流れ・情報の受け渡し（実線） | auto |
+| invoice-edge-9 | 請求書送付 [invoice-object-send] | 請求書（お客様宛） [invoice-object-customer-invoice] |  |  | 作業の流れ・情報の受け渡し（実線） | auto |
