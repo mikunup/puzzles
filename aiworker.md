@@ -1,6 +1,6 @@
 # AIワーカー：複数のIssueを並列で処理する仕組み
 
-Claude Codeに複数のGitHub Issueをまとめて渡すと、AIがIssueを振り分け、Issueごとに別の作業場所で同時に実装し、それぞれPRを作ります。この資料では、仕組み、使い方、結果の見方、困ったときの対応を説明します。決定の理由は [ADR-0014](adr/adr-0014-parallelize-issues-with-subagents.md) にあります。
+Claude Codeに複数のGitHub Issueをまとめて渡すと、AIがIssueを振り分け、Issueごとに別の作業場所で同時に実装し、それぞれPRを作ります。実行後は、Issueごとの担当に追加の質問や対応依頼を送れます。この資料では、仕組み、使い方、結果の見方、困ったときの対応を説明します。決定の理由は [ADR-0014](adr/adr-0014-parallelize-issues-with-subagents.md) と [ADR-0017](adr/adr-0017-message-taskworkers-from-main-conversation.md) にあります。
 
 ## 使い方
 
@@ -16,35 +16,51 @@ Claude Codeで、処理したいIssue番号を並べて実行します。
 /run-issues 12 13 14 15 16 同時実行は2件まで
 ```
 
-終わると、Issueごとの結果（PRのURL・確認結果）と、今回は実行しなかったIssue、確認したいことの一覧が表示されます。PRを確認して、問題がなければマージします。
+終わると、Issueごとの結果（PRのURL・確認結果）、追加の質問・依頼の送り先、今回は実行しなかったIssue、確認したいことの一覧が表示されます。PRを確認して、問題がなければマージします。
+
+PRを見て直してほしいところや聞きたいことがあれば、同じ会話でIssue番号を指定して頼みます。そのIssueを担当したtaskworkerが、最初の作業の文脈を持ったまま答え、対応します。
+
+```text
+/ask-issue 12 一覧の並び順を作成日の新しい順にしてください
+/ask-issue 13 scope を outline.html だけにした理由を教えてください
+```
+
+`/ask-issue` を使わずに「#12の〜を直して」と頼んでも、同じように担当へ送られます。詳しくは「[実行後の質問・追加依頼](#実行後の質問追加依頼)」を見てください。
 
 ## 全体の流れ
 
 ```mermaid
 flowchart TD
-  U["利用者<br>/run-issues 12 13 14"] --> D["dispatcher（Fable・medium）<br>Issueを読んで振り分ける"]
-  D -->|実行| W1["taskworker（Opus・high）<br>#12 を実装"]
-  D -->|実行| W2["taskworker（Opus・high）<br>#13 を実装"]
-  D -->|保留| H["#14<br>次の回に回す"]
+  U["利用者<br>/run-issues 12 13 14"] --> M["メインの会話<br>/run-issues"]
+  M --> D["dispatcher（Fable・medium）<br>Issueを読んで振り分け、依頼文を作る"]
+  D -->|振り分け案| M
+  M -->|実行| W1["taskworker（Opus・high）<br>#12 を実装"]
+  M -->|実行| W2["taskworker（Opus・high）<br>#13 を実装"]
+  M -->|保留| H["#14<br>次の回に回す"]
   W1 --> P1["PR（#12）"]
   W2 --> P2["PR（#13）"]
-  P1 --> R["dispatcherが結果をまとめて<br>利用者に報告"]
+  P1 --> R["メインの会話が結果をまとめて<br>利用者に報告"]
   P2 --> R
   H --> R
+  R -.->|/ask-issue 12 〜| W1
 ```
 
 1. `/run-issues` が、振り分け担当の **dispatcher** を起動します。
-2. dispatcherがIssueを読み、変更するファイルや依存関係を調べて、「実行」「保留」「要確認」に分けます。
-3. 実行するIssueごとに、実行担当の **taskworker** を同時に起動します。taskworkerはそれぞれ専用の作業場所（worktree）とブランチで実装し、確認コマンドを実行して、PRを作ります。
-4. dispatcherが全員の報告をまとめて、利用者に返します。
+2. dispatcherがIssueを読み、変更するファイルや依存関係を調べて、「実行」「保留」「要確認」に分けます。実行するIssueごとに、taskworkerへの依頼文（ブランチ名・変更してよい範囲・ADR番号など）を作って返します。
+3. メインの会話（`/run-issues` を実行している会話）が、その依頼文で、実行担当の **taskworker** をIssueごとに同時に起動します。taskworkerはそれぞれ専用の作業場所（worktree）とブランチで実装し、確認コマンドを実行して、PRを作ります。
+4. メインの会話が全員の報告をまとめて、利用者に返します。
+5. 実行後、利用者が追加の質問・依頼をすると、メインの会話が担当のtaskworkerへ直接送ります（`/ask-issue`）。
+
+taskworkerをdispatcherではなくメインの会話から起動するのは、実行後にメインの会話から各taskworkerへ直接話しかけられるようにするためです。Claude Codeでは、サブエージェントを起動した会話が、そのエージェントに続きを頼めます。
 
 ## 役割
 
 | 役割 | モデル | すること | しないこと | 定義ファイル |
 | --- | --- | --- | --- | --- |
-| `/run-issues` | 利用中の会話のモデル | dispatcherを起動し、結果を伝える | Issueを読む・振り分ける | [.claude/skills/run-issues/SKILL.md](.claude/skills/run-issues/SKILL.md) |
-| dispatcher | Fable（effort medium） | Issueを読む、振り分ける、ブランチ名・変更範囲・ADR番号を決める、taskworkerを起動する、結果をまとめる | ファイルの変更、コミット、PRの作成 | [.claude/agents/dispatcher.md](.claude/agents/dispatcher.md) |
-| taskworker | Opus（effort high） | Issue 1件を実装し、確認・コミット・プッシュ・PR作成まで行う | ほかのIssueの作業、マージ、Issueのクローズ | [.claude/agents/taskworker.md](.claude/agents/taskworker.md) |
+| `/run-issues` | 利用中の会話のモデル | dispatcherを起動する、依頼文のとおりにtaskworkerを起動する、結果をまとめて伝える | Issueを読む・振り分ける・依頼文を書き換える・実装する | [.claude/skills/run-issues/SKILL.md](.claude/skills/run-issues/SKILL.md) |
+| `/ask-issue` | 利用中の会話のモデル | 追加の質問・依頼を担当のtaskworkerへ送る、送れなければ新しいtaskworkerに引き継ぐ | 自分で調べて答える・直す | [.claude/skills/ask-issue/SKILL.md](.claude/skills/ask-issue/SKILL.md) |
+| dispatcher | Fable（effort medium） | Issueを読む、振り分ける、ブランチ名・変更範囲・ADR番号を決める、taskworkerへの依頼文を作る | ファイルの変更、コミット、PRの作成、taskworkerの起動 | [.claude/agents/dispatcher.md](.claude/agents/dispatcher.md) |
+| taskworker | Opus（effort high） | Issue 1件を実装し、確認・コミット・プッシュ・PR作成まで行う。実行後の追加の質問に答え、追加の依頼に対応する | ほかのIssueの作業、マージ、Issueのクローズ | [.claude/agents/taskworker.md](.claude/agents/taskworker.md) |
 
 振り分けは複数のIssueを見比べる判断なので、最も能力の高いFableに任せます。調べて振り分けるだけで実装はしないので、effortは標準的なmediumにします。実装は1件のIssueを深く進める作業なので、Opusを高いeffortで動かします。
 
@@ -58,7 +74,7 @@ dispatcherは、Issueを次の3つに分けます。
 | 保留 | まだマージされていないIssueに依存する／ほかのIssueや作業中のPRと同じファイルを変更する | 今回は実行しない。前のPRをマージしてから、もう一度 `/run-issues` で渡す |
 | 要確認 | 完了条件が読み取れない、内容が矛盾している | 実行しない。確認したいことが表示されるので、Issueに書き足してから渡し直す |
 
-- 同時に動くtaskworkerは、標準で **4件まで** です。それより多いときは4件ずつ順番に動かします。
+- 同時に動くtaskworkerは、標準で **4件まで** です。それより多いときは、dispatcherが4件ずつの組に分け、メインの会話が組の順に動かします。
 - 重なるかどうか判断できないときは、保留にします。並列で衝突するより、次の回に回すほうを優先します。
 - 次のファイルは複数の変更が集まりやすいので、同じ回に複数のIssueから変更しないようにします：`AGENTS.md`、`bases/base.css`、`bases/README.md`、ADRの一覧（`adr/README.md`・`adr/html/index.html`）。
 
@@ -98,13 +114,13 @@ Issue #13 ─ ブランチ issue-13-yyy ─ PR（Closes #13） ─ taskworker B
 | Issue | taskworkerは自分のIssueを読むだけで、ほかのIssueにはコメントもクローズもしません。Issueは、PRがマージされたときに本文の `Closes #番号` で自動的に閉じます。 |
 | ADR番号 | dispatcherが実行前にIssueごとに番号を割り当てます。同時にADRを作っても番号が重なりません。 |
 
-1件のIssueを渡すtaskworkerは1人だけで、1人のtaskworkerが扱うIssueも1件だけです。これはdispatcherが守ります。
+1件のIssueを渡すtaskworkerは1人だけで、1人のtaskworkerが扱うIssueも1件だけです。dispatcherが1件ずつ依頼文を作り、メインの会話がそのとおりに起動することで守ります。実行後の追加の依頼でも、担当のtaskworkerが動いている間は、同じIssueに別の作業を始めません。
 
 ## taskworkerの作業
 
 taskworkerは、1件のIssueを次の順で処理します。
 
-1. 専用のworktreeにいることを確かめ、dispatcherが渡したコミット（起動前に取得した `origin/main`）から作業ブランチを作る。taskworker自身は `git fetch` しない
+1. 専用のworktreeにいることを確かめ、依頼文のコミット（dispatcherが取得した `origin/main`）から作業ブランチを作る。taskworker自身は `git fetch` しない
 2. Issueの本文とコメントから完了条件をまとめる
 3. 変更するファイルを決める（dispatcherから渡された範囲の中だけ）
 4. `AGENTS.md` のルールに従って実装する
@@ -144,11 +160,42 @@ taskworkerは、1件のIssueを次の順で処理します。
 - #13：〜の扱いをどちらにするか
 ```
 
+報告には、Issueごとの「追加の質問・依頼の送り先」（担当のエージェントID、ブランチ、worktree）も表示されます。
+
 | 状態 | 意味 | 利用者がすること |
 | --- | --- | --- |
-| `done` | PRまで作成した | PRをレビューしてマージする |
-| `blocked` | 途中で止まった | 理由を読み、Issueや環境を直してから渡し直す |
-| `needs-confirmation` | 判断が必要で止まった | 質問に答え、Issueに書き足してから渡し直す |
+| `done` | PRまで作成した | PRをレビューしてマージする。直してほしいところがあれば `/ask-issue` で頼む |
+| `blocked` | 途中で止まった | 理由を読み、`/ask-issue` で対応を指示する。Issueや環境を直す必要があれば、直してから `/ask-issue` で続きを頼む |
+| `needs-confirmation` | 判断が必要で止まった | `/ask-issue` で質問に答え、続きを頼む |
+
+## 実行後の質問・追加依頼
+
+`/run-issues` のあと、同じ会話でIssue番号を指定して、担当のtaskworkerに質問や対応を頼めます。メインの会話は依頼をそのまま担当へ送るだけで、自分では調べたり直したりしません。
+
+```text
+/ask-issue 12 一覧の並び順を作成日の新しい順にしてください
+/ask-issue 13 needs-confirmation の質問には「Aの案」で進めてください
+```
+
+| 依頼の種類 | 例 | taskworkerがすること |
+| --- | --- | --- |
+| 質問（question） | 「なぜこうしたか」「〜はどうなっているか」 | ファイルを変更せずに答える |
+| 対応依頼（request） | 「〜を直して」「〜を追加して」「Aの案で続けて」 | 同じブランチにコミットを積んでプッシュし、PRにコメントで対応内容を残す。PRがまだなければ作る |
+
+```mermaid
+flowchart LR
+  U["利用者<br>/ask-issue 12 〜"] --> M["メインの会話"]
+  M -->|担当に送れる| W["#12 の担当taskworker<br>（最初の作業の文脈あり）"]
+  M -->|送れない| N["新しいtaskworker<br>ブランチ・PRを読み直して引き継ぐ"]
+  W --> P["同じブランチ・PRを更新"]
+  N --> P
+```
+
+- **担当に送る**：同じ会話の `/run-issues` で起動したtaskworkerには、メインの会話から直接メッセージが届きます。taskworkerは、読んだIssue、変更した理由、確認結果を覚えたまま対応します。
+- **作業中は待つ**：担当のtaskworkerがまだ動いているときは、終わってから送ります。1つのブランチを同時に2つの作業で触らないためです。
+- **送れないときは引き継ぐ**：セッションを終えた、エージェントが残っていないなどで担当に送れないときは、新しいtaskworkerが既存のブランチ・PRの続きとして作業します。Issue・PR・差分を読み直すので、最初の担当より時間がかかります。前回のworktreeは、ロックされておらず、未コミットの変更がなく、プッシュ済みのときだけ外して使います。
+- **送れる範囲**：開いているPR（またはPRを作る前のブランチ）だけです。マージ・クローズしたPRへの追加の対応は、新しいIssueにします。
+- `/ask-issue` を使わずに「#12の〜を直して」と頼んでも、同じ手順で担当へ送られます。
 
 ## worktreeとブランチの片付け
 
@@ -196,6 +243,9 @@ node cleanup_worktrees.mjs           # 対象を削除する
 | 「ADR番号の割り当てが必要」と表示された | ADRにするかを決め、Issueに「ADRが必要」と書き足してから渡し直します |
 | 「worktreeで起動されていない」と表示された | taskworkerを `/run-issues` 以外から直接起動していないか確認します |
 | マージしたのに `git worktree list` にworktreeが残っている | `node cleanup_worktrees.mjs --check` で残す理由を確認し、問題なければ `node cleanup_worktrees.mjs` を実行します |
+| `/ask-issue` で「作業中なので、完了してから送ります」と表示された | 担当のtaskworkerが前の作業を終えるまで待ちます。終わると自動で送られます |
+| 引き継ぎで「前回のworktreeを外せない」と表示された | 表示された理由（ロック・未コミットの変更・プッシュしていないコミット）を確かめます。前回の作業が動いていなければ、変更をコミット・プッシュするか片付けてから、もう一度頼みます |
+| 追加の依頼で「プッシュが拒否された」と表示された | ほかの場所から同じブランチにプッシュされています。どちらの変更を残すかを決めてから、もう一度頼みます |
 
 ## 注意
 
@@ -206,8 +256,10 @@ node cleanup_worktrees.mjs           # 対象を削除する
 ## 関連ファイル
 
 - [ADR-0014：複数のIssueをFableの振り分け担当とOpusの実行担当で並列に処理する](adr/adr-0014-parallelize-issues-with-subagents.md)
+- [ADR-0017：/run-issues のtaskworkerはメインの会話から起動し、実行後の質問・依頼もメインの会話から直接送る](adr/adr-0017-message-taskworkers-from-main-conversation.md)
 - [AGENTS.md](AGENTS.md) — dispatcherとtaskworkerが従うリポジトリのルール
 - [.claude/skills/run-issues/SKILL.md](.claude/skills/run-issues/SKILL.md)
+- [.claude/skills/ask-issue/SKILL.md](.claude/skills/ask-issue/SKILL.md)
 - [.claude/agents/dispatcher.md](.claude/agents/dispatcher.md)
 - [.claude/agents/taskworker.md](.claude/agents/taskworker.md)
 - [cleanup_worktrees.mjs](cleanup_worktrees.mjs) — マージ・クローズ後のworktreeとブランチの片付け

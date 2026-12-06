@@ -7,7 +7,7 @@
 ## 一覧
 
 <!-- adr:index:start -->
-全 16 件　（提案中 1　承認 13　却下 0　廃止 0　置換 2）
+全 17 件　（提案中 2　承認 13　却下 0　廃止 0　置換 2）
 
 | 番号 | タイトル | ステータス | 決定日 | 対象範囲 | HTML |
 | --- | --- | --- | --- | --- | --- |
@@ -27,6 +27,7 @@
 | ADR-0014 | [複数のIssueをFableの振り分け担当とOpusの実行担当で並列に処理する](adr-0014-parallelize-issues-with-subagents.md) | 承認 | 2026.12.05 | `.claude/agents/dispatcher.md`・`.claude/agents/taskworker.md`・`.claude/skills/run-issues/`・IssueからPRまでの進め方 | [開く](html/adr-0014-parallelize-issues-with-subagents.html) |
 | ADR-0015 | [Electron版はページの対応表でページごとに起動し、保存領域をページごとに分ける](adr-0015-open-pages-in-electron-by-page-table.md) | 承認 | 2026.12.06 | `electron/main.js`・`electron/preload.js`・`electron/package.json`、Electron版に対応するHTML（`outline.html`・`business_flow.html`・`object_model.html`、今後追加するページ） | [開く](html/adr-0015-open-pages-in-electron-by-page-table.html) |
 | ADR-0016 | [業務フロー・オブジェクトモデルの保存JSONから確認用のMDを生成する](adr-0016-generate-markdown-from-saved-json.md) | 提案中 | 2026.12.06 | `build_model_markdown.mjs`、`electron/package.json`、業務分析コンテキスト（`context/business-analysis.md`）の更新フロー、`AGENTS.md` の更新フローのルール | [開く](html/adr-0016-generate-markdown-from-saved-json.html) |
+| ADR-0017 | [/run-issues のtaskworkerはメインの会話から起動し、実行後の質問・依頼もメインの会話から直接送る](adr-0017-message-taskworkers-from-main-conversation.md) | 提案中 | 2026.12.06 | `.claude/skills/run-issues/`・`.claude/skills/ask-issue/`・`.claude/agents/dispatcher.md`・`.claude/agents/taskworker.md`・`aiworker.md`・`aiworker.html` | [開く](html/adr-0017-message-taskworkers-from-main-conversation.html) |
 <!-- adr:index:end -->
 
 上の一覧と各ADRのHTMLは `adr/build_index.mjs` が生成します。マーカー（`adr:index:start`〜`adr:index:end`）の間と、`html/` 配下のHTMLは手で編集しないでください。
