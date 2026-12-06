@@ -28,12 +28,13 @@ npm run object_model    # オブジェクトモデルを開く
 
 | ファイル | 内容 |
 | --- | --- |
-| `package.json` | Electron の依存関係と、ページごとの起動スクリプト（`npm run outline`・`business_flow`・`object_model`） |
+| `package.json` | Electron の依存関係と、ページごとの起動スクリプト（`npm run outline`・`business_flow`・`object_model`）、保存ファイルから MD を作るスクリプト（`npm run md:business_flow`・`md:object_model`） |
 | `main.js` | ページの対応表（`PAGES`）・保存領域の切り替え・ウィンドウ作成・メニュー・リンクの扱い・JSON ファイルの読み書き |
 | `preload.js` | 起動したページから保存ファイルを読み書きし、「今日のタスク」を実行するための橋渡し |
 | `.claude/commands/today.md` | Claude Code の `/today` コマンド（今日のタスクの提案） |
 | `scripts/outline_tree.mjs` | `datas/outline.json` の未完了タスクを階層とidつきで出力する（`/today` が使う。読むだけ） |
 | `datas/*.json` | ページごとの保存データ（`outline.json`・`business_flow.json`・`object_model.json`。初回の起動・編集時に自動作成。Git 管理外） |
+| `datas/*.md` | 保存ファイルから作った確認用の MD（`npm run md:business_flow`・`md:object_model` で作成。Git 管理外） |
 
 ## ページの追加
 
@@ -62,7 +63,22 @@ npm run object_model    # オブジェクトモデルを開く
 - **保存ファイルが読めないとき**：保存ファイルが壊れているなどで読み込めないときは、localStorage のバックアップから開き、「ファイルを読み込めませんでした」と表示します。
 - **ファイル書き出し**：「全タブをJSON保存」「Markdown保存」などを押すと、保存ダイアログが開きます。業務フロー図の「印刷・PDF」は印刷ダイアログを開きます。
 - **リンク**：README.html・「資料一覧へ」などリポジトリ内の HTML はアプリ内で開き、外部リンクは既定のブラウザで開きます。起動したページ以外ではファイルに保存しないため、ほかのページはそのページのコマンドで起動してください。
-- **業務分析の更新フローは変わりません**：`business_flow.md`・`object_model.md` は、これまでどおり HTML 内の初期データから `node build_model_markdown.mjs` で生成します。`datas/*.json` を直接 MD にする仕組みはありません。資料へ反映するときは、保存ファイル（または「全タブをJSON保存」で書き出した JSON）の内容を HTML の初期データへ反映してから MD を生成します（ADR-0010・ADR-0012）。
+- **リポジトリのMDはHTMLから作ります**：`business_flow.md`・`object_model.md` は、これまでどおり HTML 内の初期データから `node build_model_markdown.mjs` で生成します。資料へ反映するときは、保存ファイル（または「全タブをJSON保存」で書き出した JSON）の内容を HTML の初期データへ反映してから MD を生成します（ADR-0010・ADR-0012）。
+
+## 業務フロー図・オブジェクトモデル：保存ファイルからMDを作る
+
+編集中の内容を AI への質問・レビューに使うときは、保存ファイルから確認用の MD を作れます（[ADR-0016](../adr/adr-0016-generate-markdown-from-saved-json.md)）。
+
+```sh
+cd electron
+npm run md:business_flow   # datas/business_flow.json → datas/business_flow.md
+npm run md:object_model    # datas/object_model.json → datas/object_model.md
+```
+
+- 全タブを、リポジトリの `business_flow.md`・`object_model.md` と同じ表の構成で出力します。
+- 出力は `datas/` の中（Git 管理外）です。リポジトリの MD は上書きしません。
+- 保存ファイルの形式違い・IDの重複・参照先がないときはエラーにし、MD を書きません。
+- ブラウザ版の「全タブをJSON保存」で書き出した JSON も、リポジトリ直下で `node build_model_markdown.mjs --from <JSON> [--out <MD>]` で MD にできます。
 
 ## アウトライン：今日のタスク（Electron 版のみ）
 

@@ -11,7 +11,7 @@
 | 種別・担当チーム | 未確定 |
 | 実現手段 | `business_flow.html`・`object_model.html`、`business_flow.html`・`object_model.html` のデスクトップ版（`electron/`）、`build_model_markdown.mjs`、本書に定義するAIとの会話・資料反映の手順。Skillsなども責務を実現する手段として扱う |
 | 更新日 | 2026.12.06 |
-| 版数 | v0.9（定義中） |
+| 版数 | v0.10（定義中） |
 
 ## 01. 解決する領域
 
@@ -177,7 +177,7 @@ DB、API、画面、実装コード、テストは両資料から具体化する
 
 #### 業務フロー
 
-`business_flow.html`は、担当、情報項目／ステータス、作業・帳票、接続を扱う。現在はJSON・Markdown・HTMLを出力できる。デスクトップ版（`electron/`）では、編集内容を `electron/datas/business_flow.json` にも自動保存する。このファイルは「全タブをJSON保存」と同じ形式で、MD生成の入力にはしない。
+`business_flow.html`は、担当、情報項目／ステータス、作業・帳票、接続を扱う。現在はJSON・Markdown・HTMLを出力できる。デスクトップ版（`electron/`）では、編集内容を `electron/datas/business_flow.json` にも自動保存する。このファイルは「全タブをJSON保存」と同じ形式で、`node build_model_markdown.mjs --from` で確認用のMDを作れる（リポジトリの `business_flow.md` はHTMLから生成する）。
 
 - 矢印だけから、分岐条件、実行条件、例外処理を確定しない。矢印の文字・補足は利用者が書いた条件・補足として扱い、文字のない矢印の条件を推測しない。
 - 担当の列を、そのままシステムのアクセス権限とみなさない。
@@ -186,7 +186,7 @@ DB、API、画面、実装コード、テストは両資料から具体化する
 
 #### オブジェクトモデル
 
-`object_model.html`は、オブジェクトの属性・型・参照・操作と、コレクションの構成を扱う。現在はJSONの保存・読み込みとテキストのコピーができる。デスクトップ版（`electron/`）では、編集内容を `electron/datas/object_model.json` にも自動保存する。このファイルは「全タブをJSON保存」と同じ形式で、MD生成の入力にはしない。
+`object_model.html`は、オブジェクトの属性・型・参照・操作と、コレクションの構成を扱う。現在はJSONの保存・読み込みとテキストのコピーができる。デスクトップ版（`electron/`）では、編集内容を `electron/datas/object_model.json` にも自動保存する。このファイルは「全タブをJSON保存」と同じ形式で、`node build_model_markdown.mjs --from` で確認用のMDを作れる（リポジトリの `object_model.md` はHTMLから生成する）。
 
 - オブジェクトを、そのままDBテーブルと確定しない。
 - コレクションは一覧の構成を表し、テーブルではなくクエリやビューなどに対応する場合がある。
@@ -201,7 +201,9 @@ DB、API、画面、実装コード、テストは両資料から具体化する
 
 形式の選択は、必要な情報を失わず、人とAIが利用できることを優先する。トークン量は、同じ内容を対象モデルで比較して判断する。現在の業務フローのMD出力にはマトリクスと一覧の重複があるため、MDが常にJSONより小さいとは限らない。
 
-リポジトリ内の資料更新は、JSONの編集結果をHTMLへ反映したうえで、HTMLから生成したMDを参照する。JSONをHTMLへ反映する自動化やAIへの接続方式は未確定である。技術やリポジトリ全体のルールを決める場合はADRに記録する。
+リポジトリ内の資料更新は、JSONの編集結果をHTMLへ反映したうえで、HTMLから生成したMDを参照する。JSONをHTMLへ反映する自動化やAIへの接続方式は未確定である。
+
+編集中の内容をHTMLへ反映する前に質問・レビューへ使う場合は、保存JSON（`electron/datas/*.json` または「全タブをJSON保存」で書き出したJSON）から `node build_model_markdown.mjs --from <JSON>` で確認用のMDを作る（[ADR-0016](../adr/adr-0016-generate-markdown-from-saved-json.md)）。確認用のMDはリポジトリで管理せず、採用した内容は上記の流れでHTMLとリポジトリのMDへ戻す。技術やリポジトリ全体のルールを決める場合はADRに記録する。
 
 ## 08. 機能一覧
 
@@ -216,12 +218,15 @@ DB、API、画面、実装コード、テストは両資料から具体化する
 | 仕様書未作成 | オブジェクトモデルをJSON保存・読み込み、テキストコピーする | ブラウザ：object_model.html | 実装済み | RESP-003 |
 | 本節・形式の考え方 | 保存JSONの編集結果をHTMLへ反映する | AIまたは開発者によるファイル更新 | 運用手順。自動反映は未実装 | RESP-001・RESP-002・RESP-003 |
 | 仕様書未作成。本節に実行方法を記載 | HTMLからMDを生成・更新確認する | Node.jsスクリプト：[build_model_markdown.mjs](../build_model_markdown.mjs) | 実装済み | RESP-003 |
+| 仕様書未作成。本節に実行方法を記載 | 保存JSONから確認用のMDを生成する | Node.jsスクリプト：`node build_model_markdown.mjs --from <JSON> [--out <MD>]`。デスクトップ版は `electron/` で `npm run md:business_flow`・`npm run md:object_model` | 実装済み | RESP-003 |
 | 本節「AIとの会話による手順」 | MDを使って業務を質問・レビューする | プロジェクトの手順＋外部AIとの会話 | 運用手順。専用Skillは未作成 | RESP-004 |
 | 本節「AIとの会話による手順」 | MDを根拠に設計・実装・検証を依頼する | プロジェクトの手順＋外部AIとの会話 | 運用手順。専用Skill・自動実行基盤は未作成 | RESP-005 |
 
 現在、このコンテキスト用のSKILL.mdはない。Skillsを追加した際は、実現する責務・できること・参照先・提供状況をこの一覧に対応付ける。AIサービスの一般的な能力を、そのまま本プロジェクトの実装済み機能とはみなさない。
 
-HTMLからMDを作成するスクリプトは、ブラウザの保存・出力機能とは別の機能である。JSONの編集結果をHTMLへ反映した後、`node build_model_markdown.mjs` で `business_flow.md`・`object_model.md` を生成する。`node build_model_markdown.mjs --check` はファイルを書き換えずに更新漏れを確認する。入力は `business_flow.html`・`object_model.html` 内の初期データで、ブラウザ内だけの編集内容やJSONファイルを直接読むものではない。
+HTMLからMDを作成するスクリプトは、ブラウザの保存・出力機能とは別の機能である。JSONの編集結果をHTMLへ反映した後、`node build_model_markdown.mjs` で `business_flow.md`・`object_model.md` を生成する。`node build_model_markdown.mjs --check` はファイルを書き換えずに更新漏れを確認する。入力は `business_flow.html`・`object_model.html` 内の初期データで、ブラウザ内だけの編集内容は含まない。
+
+`node build_model_markdown.mjs --from <JSON>` は、保存JSONの全タブを、HTMLから生成するMDと同じ表の構成で出力する。出力先は既定でJSONと同じ場所（拡張子 `.md`）で、`--out` で変えられる。リポジトリの `business_flow.md`・`object_model.md` には書かない。形式違い・IDの重複・参照先がないJSONはエラーにし、MDを書かない。
 
 ### AIとの会話による手順
 
@@ -253,3 +258,4 @@ HTMLからMDを作成するスクリプトは、ブラウザの保存・出力�
 | 2026.11.15 | v0.7 | HTMLからMDを生成・更新確認するスクリプトを機能一覧に追加し、画面からの出力と区別 | Codex |
 | 2026.11.15 | v0.8 | Contextを責務の実現手段全体として整理。スクリプト・Skills・CLI・AIへの依頼手順を含む一覧に変更し、会話によるRESP-004・RESP-005を位置付け直した | Codex |
 | 2026.12.06 | v0.9 | 業務フロー・オブジェクトモデルのデスクトップ版（Electron、ページごとに起動し `electron/datas/<ページ名>.json` へ自動保存）を実現手段・機能一覧に追加 | Claude Code |
+| 2026.12.06 | v0.10 | 保存JSONから確認用のMDを生成するスクリプトの機能を、形式の考え方・機能一覧に追加（ADR-0016） | Claude Code |

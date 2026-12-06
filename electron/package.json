@@ -8,7 +8,9 @@
     "start": "electron . --page=outline",
     "outline": "electron . --page=outline",
     "business_flow": "electron . --page=business_flow",
-    "object_model": "electron . --page=object_model"
+    "object_model": "electron . --page=object_model",
+    "md:business_flow": "node ../build_model_markdown.mjs --from datas/business_flow.json",
+    "md:object_model": "node ../build_model_markdown.mjs --from datas/object_model.json"
   },
   "devDependencies": {
     "electron": "^33.0.0"
