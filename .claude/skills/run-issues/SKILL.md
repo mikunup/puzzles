@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 # /run-issues：Issueを並列で処理する
 
-振り分けはdispatcher（Fable・medium）、実装はtaskworker（Opus・high）の役目です。メインの会話（このSkillを実行している会話）は、dispatcherの振り分け案に従ってtaskworkerを起動し、報告をまとめます。taskworkerをメインの会話から起動するのは、実行後に各taskworkerへ直接、追加の質問や対応依頼を送れるようにするためです（ADR-0017・`/ask-issue`）。
+振り分けはdispatcher（Fable・medium）、実装はtaskworker（Opus・high）の役目です。メインの会話（このSkillを実行している会話）は、dispatcherの振り分け案に従ってtaskworkerを起動し、報告をまとめます。taskworkerをメインの会話から起動するのは、実行後に各taskworkerへ直接、追加の質問や対応依頼を送れるようにするためです（ADR-0017・`/conversation-issue`）。
 
 - 引数が空なら、何も起動せずに、`/run-issues 12 13 14` の形でIssue番号を指定するよう利用者に伝えます。
 - 自分でIssueを読んだり、振り分けを変えたり、実装したりはしません。
@@ -65,11 +65,11 @@ dispatcherの完了は通知で届きます。届く前に結果を推測して�
 - 「確認」は、taskworkerの報告の `checks` がすべて pass なら pass、1つでも fail なら fail、実行していなければ none にします。
 - 「利用者に確認したいこと」には、dispatcherの要確認と、taskworkerの `blocked_reason`・`questions` をそのまま書きます。
 - 「気づいたこと」には、dispatcherとtaskworkerの `notes` をまとめます。
-- 最後に、「`/ask-issue <Issue番号> <質問や依頼>` で、各Issueの担当に追加の質問・対応依頼を送れます。`node try_issue.mjs <Issue番号>` で、ブランチをメインの作業ツリーに取り出して動作確認できます」と添えます。
+- 最後に、「`/conversation-issue <Issue番号> <会話の内容>` で、各Issueの担当に修正や質問を送れます（`-plan` を付けると修正せずに質問になります）。`node try_issue.mjs <Issue番号>` で、ブランチをメインの作業ツリーに取り出して動作確認できます」と添えます。
 
 ## 4. 実行後の質問・依頼
 
-この会話で利用者が「#12に〜を聞いて」「#13の〜を直して」のように頼んだら、`/ask-issue` と同じ手順（`.claude/skills/ask-issue/SKILL.md`）で、担当のtaskworkerに直接送ります。自分で調べたり直したりはしません。
+この会話で利用者が「#12に〜を聞いて」「#13の〜を直して」のように頼んだら、`/conversation-issue` と同じ手順（`.claude/skills/conversation-issue/SKILL.md`）で、担当のtaskworkerに直接送ります。自分で調べたり直したりはしません。
 
 ## 5. 動作確認のための取り出し
 

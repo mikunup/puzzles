@@ -246,10 +246,11 @@ button:disabled { cursor: default; }
     <p>同時に動かす数を減らしたいときは、指示を添えます。</p>
     <pre><code>/run-issues 12 13 14 15 16 同時実行は2件まで</code></pre>
     <p>終わると、Issueごとの結果（PRのURL・確認結果）、追加の質問・依頼の送り先、今回は実行しなかったIssue、確認したいことの一覧が表示されます。PRを確認して、問題がなければマージします。</p>
-    <p>PRを見て直してほしいところや聞きたいことがあれば、同じ会話でIssue番号を指定して頼みます。そのIssueを担当したtaskworkerが、最初の作業の文脈を持ったまま答え、対応します。</p>
-    <pre><code>/ask-issue 12 一覧の並び順を作成日の新しい順にしてください
-/ask-issue 13 scope を outline.html だけにした理由を教えてください</code></pre>
-    <p><code>/ask-issue</code> を使わずに「#12の〜を直して」と頼んでも、同じように担当へ送られます。詳しくは<a href="#followup">実行後の質問・追加依頼</a>を見てください。</p>
+    <p>PRを見て直してほしいところや聞きたいことがあれば、同じ会話でIssue番号を指定して、担当と会話します。そのIssueを担当したtaskworkerが、最初の作業の文脈を持ったまま答え、対応します。修正か質問かは、会話の内容から決まります。修正させずに聞くだけのときは <code>-plan</code> を付けます。</p>
+    <pre><code>/conversation-issue 12 一覧の並び順を作成日の新しい順にしてください        # 修正する
+/conversation-issue 13 scope を outline.html だけにした理由を教えてください # 質問に答える
+/conversation-issue -plan 12 一覧の並び順を作成日の新しい順にしたい         # 修正せず、直し方を答える</code></pre>
+    <p><code>/conversation-issue</code> を使わずに「#12の〜を直して」と頼んでも、同じように担当へ送られます。詳しくは<a href="#followup">実行後の質問・追加依頼</a>を見てください。</p>
     <p>実際に動かして確かめたいときは、Issueのブランチをメインの作業ツリーに取り出します。確かめ終わったら元に戻します。詳しくは<a href="#try">動作確認：ブランチを取り出す</a>を見てください。</p>
     <pre><code>node try_issue.mjs 12      # #12 のブランチの先端を取り出す（detached HEAD）
 node try_issue.mjs --back  # 取り出す前の場所に戻る</code></pre>
@@ -257,7 +258,7 @@ node try_issue.mjs --back  # 取り出す前の場所に戻る</code></pre>
 
   <section id="flow" aria-labelledby="flow-title">
     <h2 id="flow-title"><span class="num">02</span>全体の流れ</h2>
-    <div class="flow" role="img" aria-label="利用者が /run-issues を実行し、メインの会話がdispatcherに振り分けを頼み、dispatcherが依頼文を返し、メインの会話がtaskworkerを起動して #12 と #13 を並列に実装してPRを作り、#14 は保留になり、メインの会話が結果をまとめて報告する流れ。実行後は /ask-issue で各taskworkerへ直接依頼できる">
+    <div class="flow" role="img" aria-label="利用者が /run-issues を実行し、メインの会話がdispatcherに振り分けを頼み、dispatcherが依頼文を返し、メインの会話がtaskworkerを起動して #12 と #13 を並列に実装してPRを作り、#14 は保留になり、メインの会話が結果をまとめて報告する流れ。実行後は /conversation-issue で各taskworkerへ直接依頼できる">
       <div class="node"><span class="who">利用者</span><strong><code>/run-issues 12 13 14</code></strong></div>
       <div class="arrow" aria-hidden="true">↓</div>
       <div class="node"><span class="who">メインの会話 ／ /run-issues</span><strong>dispatcherに振り分けを頼む</strong></div>
@@ -285,14 +286,14 @@ node try_issue.mjs --back  # 取り出す前の場所に戻る</code></pre>
         </div>
       </div>
       <div class="arrow" aria-hidden="true">↓</div>
-      <div class="node"><span class="who">メインの会話</span><strong>結果をまとめて利用者に報告</strong><span class="what">以後、<code>/ask-issue</code> で各taskworkerへ直接依頼できる</span></div>
+      <div class="node"><span class="who">メインの会話</span><strong>結果をまとめて利用者に報告</strong><span class="what">以後、<code>/conversation-issue</code> で各taskworkerへ直接依頼できる</span></div>
     </div>
     <ol class="steps">
       <li><code>/run-issues</code> が、振り分け担当の <strong>dispatcher</strong> を起動します。</li>
       <li>dispatcherがIssueを読み、変更するファイルや依存関係を調べて、「実行」「保留」「要確認」に分けます。実行するIssueごとに、taskworkerへの依頼文（ブランチ名・変更してよい範囲・ADR番号など）を作って返します。</li>
       <li>メインの会話（<code>/run-issues</code> を実行している会話）が、その依頼文で、実行担当の <strong>taskworker</strong> をIssueごとに同時に起動します。taskworkerはそれぞれ専用の作業場所（worktree）とブランチで実装し、確認コマンドを実行して、PRを作ります。</li>
       <li>メインの会話が全員の報告をまとめて、利用者に返します。</li>
-      <li>実行後、利用者が追加の質問・依頼をすると、メインの会話が担当のtaskworkerへ直接送ります（<code>/ask-issue</code>）。</li>
+      <li>実行後、利用者が追加の質問・依頼をすると、メインの会話が担当のtaskworkerへ直接送ります（<code>/conversation-issue</code>）。</li>
     </ol>
     <p>taskworkerをdispatcherではなくメインの会話から起動するのは、実行後にメインの会話から各taskworkerへ直接話しかけられるようにするためです。Claude Codeでは、サブエージェントを起動した会話が、そのエージェントに続きを頼めます。</p>
   </section>
@@ -304,7 +305,7 @@ node try_issue.mjs --back  # 取り出す前の場所に戻る</code></pre>
         <thead><tr><th scope="col">役割</th><th scope="col">モデル</th><th scope="col">すること</th><th scope="col">しないこと</th><th scope="col">定義ファイル</th></tr></thead>
         <tbody>
           <tr><td><code>/run-issues</code></td><td>利用中の会話のモデル</td><td>dispatcherを起動する、依頼文のとおりにtaskworkerを起動する、結果をまとめて伝える</td><td>Issueを読む・振り分ける・依頼文を書き換える・実装する</td><td><a href=".claude/skills/run-issues/SKILL.md">SKILL.md</a></td></tr>
-          <tr><td><code>/ask-issue</code></td><td>利用中の会話のモデル</td><td>追加の質問・依頼を担当のtaskworkerへ送る、送れなければ新しいtaskworkerに引き継ぐ</td><td>自分で調べて答える・直す</td><td><a href=".claude/skills/ask-issue/SKILL.md">SKILL.md</a></td></tr>
+          <tr><td><code>/conversation-issue</code></td><td>利用中の会話のモデル</td><td>追加の質問・依頼を担当のtaskworkerへ送る、送れなければ新しいtaskworkerに引き継ぐ</td><td>自分で調べて答える・直す</td><td><a href=".claude/skills/conversation-issue/SKILL.md">SKILL.md</a></td></tr>
           <tr><td>dispatcher</td><td>Fable（effort medium）</td><td>Issueを読む、振り分ける、ブランチ名・変更範囲・ADR番号を決める、taskworkerへの依頼文を作る</td><td>ファイルの変更、コミット、PRの作成、taskworkerの起動</td><td><a href=".claude/agents/dispatcher.md">dispatcher.md</a></td></tr>
           <tr><td>taskworker</td><td>Opus（effort high）</td><td>Issue 1件を実装し、確認・コミット・プッシュ・PR作成まで行う。実行後の追加の質問に答え、追加の依頼に対応する</td><td>ほかのIssueの作業、マージ、Issueのクローズ</td><td><a href=".claude/agents/taskworker.md">taskworker.md</a></td></tr>
         </tbody>
@@ -424,9 +425,9 @@ node try_issue.mjs --back  # 取り出す前の場所に戻る</code></pre>
       <table class="keep-first">
         <thead><tr><th scope="col">状態</th><th scope="col">意味</th><th scope="col">利用者がすること</th></tr></thead>
         <tbody>
-          <tr><td><span class="status done">done</span></td><td>PRまで作成した</td><td>PRをレビューしてマージする。直してほしいところがあれば <code>/ask-issue</code> で頼む</td></tr>
-          <tr><td><span class="status blocked">blocked</span></td><td>途中で止まった</td><td>理由を読み、<code>/ask-issue</code> で対応を指示する。Issueや環境を直す必要があれば、直してから <code>/ask-issue</code> で続きを頼む</td></tr>
-          <tr><td><span class="status confirm">needs-confirmation</span></td><td>判断が必要で止まった</td><td><code>/ask-issue</code> で質問に答え、続きを頼む</td></tr>
+          <tr><td><span class="status done">done</span></td><td>PRまで作成した</td><td>PRをレビューしてマージする。直してほしいところがあれば <code>/conversation-issue</code> で頼む</td></tr>
+          <tr><td><span class="status blocked">blocked</span></td><td>途中で止まった</td><td>理由を読み、<code>/conversation-issue</code> で対応を指示する。Issueや環境を直す必要があれば、直してから <code>/conversation-issue</code> で続きを頼む</td></tr>
+          <tr><td><span class="status confirm">needs-confirmation</span></td><td>判断が必要で止まった</td><td><code>/conversation-issue</code> で質問に答え、続きを頼む</td></tr>
         </tbody>
       </table>
     </div>
@@ -434,20 +435,24 @@ node try_issue.mjs --back  # 取り出す前の場所に戻る</code></pre>
 
   <section id="followup" aria-labelledby="followup-title">
     <h2 id="followup-title"><span class="num">08</span>実行後の質問・追加依頼</h2>
-    <p><code>/run-issues</code> のあと、同じ会話でIssue番号を指定して、担当のtaskworkerに質問や対応を頼めます。メインの会話は依頼をそのまま担当へ送るだけで、自分では調べたり直したりしません。</p>
-    <pre><code>/ask-issue 12 一覧の並び順を作成日の新しい順にしてください
-/ask-issue 13 needs-confirmation の質問には「Aの案」で進めてください</code></pre>
+    <p><code>/run-issues</code> のあと、同じ会話でIssue番号を指定して、担当のtaskworkerと会話できます。メインの会話は依頼をそのまま担当へ送るだけで、自分では調べたり直したりしません。</p>
+    <pre><code>/conversation-issue [-plan] &lt;Issue番号&gt; &lt;会話の内容&gt;</code></pre>
+    <pre><code>/conversation-issue 12 一覧の並び順を作成日の新しい順にしてください
+/conversation-issue 13 needs-confirmation の質問には「Aの案」で進めてください
+/conversation-issue -plan 12 一覧の並び順を作成日の新しい順にしたい</code></pre>
+    <p>修正（request）か質問（question）かは、会話の内容から決まります。<code>-plan</code> を付けると、内容にかかわらず質問になり、ファイルは変更されません。</p>
     <div class="table-wrap">
       <table class="keep-first">
-        <thead><tr><th scope="col">依頼の種類</th><th scope="col">例</th><th scope="col">taskworkerがすること</th></tr></thead>
+        <thead><tr><th scope="col">種類</th><th scope="col">決まり方</th><th scope="col">例</th><th scope="col">taskworkerがすること</th></tr></thead>
         <tbody>
-          <tr><td>質問（question）</td><td>「なぜこうしたか」「〜はどうなっているか」</td><td>ファイルを変更せずに答える</td></tr>
-          <tr><td>対応依頼（request）</td><td>「〜を直して」「〜を追加して」「Aの案で続けて」</td><td>同じブランチにコミットを積んでプッシュし、PRにコメントで対応内容を残す。PRがまだなければ作る</td></tr>
+          <tr><td>修正（request）</td><td><code>-plan</code> なしで、変更を頼む内容</td><td>「〜を直して」「〜を追加して」「Aの案で続けて」</td><td>同じブランチにコミットを積んでプッシュし、PRにコメントで対応内容を残す。PRがまだなければ作る</td></tr>
+          <tr><td>質問（question）</td><td><code>-plan</code> なしで、答えを聞く内容</td><td>「なぜこうしたか」「〜はどうなっているか」</td><td>ファイルを変更せずに答える</td></tr>
+          <tr><td>質問（question）</td><td><code>-plan</code> あり（内容は問わない）</td><td>「〜にしたい」「〜を直して」</td><td>ファイルを変更せずに、直すならどう直すか（変更するファイル・方針・影響）を答える</td></tr>
         </tbody>
       </table>
     </div>
-    <div class="flow" role="img" aria-label="利用者が /ask-issue 12 で依頼すると、メインの会話が #12 の担当taskworkerへ送る。送れないときは新しいtaskworkerがブランチとPRを読み直して引き継ぐ。どちらも同じブランチとPRを更新する">
-      <div class="node"><span class="who">利用者</span><strong><code>/ask-issue 12 〜</code></strong></div>
+    <div class="flow" role="img" aria-label="利用者が /conversation-issue 12 で依頼すると、メインの会話が #12 の担当taskworkerへ送る。送れないときは新しいtaskworkerがブランチとPRを読み直して引き継ぐ。どちらも同じブランチとPRを更新する">
+      <div class="node"><span class="who">利用者</span><strong><code>/conversation-issue 12 〜</code></strong></div>
       <div class="arrow" aria-hidden="true">↓</div>
       <div class="node"><span class="who">メインの会話</span><strong>担当を探して、依頼をそのまま送る</strong></div>
       <div class="lanes">
@@ -472,7 +477,9 @@ node try_issue.mjs --back  # 取り出す前の場所に戻る</code></pre>
       <li><strong>作業中は待つ</strong>：担当のtaskworkerがまだ動いているときは、終わってから送ります。1つのブランチを同時に2つの作業で触らないためです。</li>
       <li><strong>送れないときは引き継ぐ</strong>：セッションを終えた、エージェントが残っていないなどで担当に送れないときは、新しいtaskworkerが既存のブランチ・PRの続きとして作業します。Issue・PR・差分を読み直すので、最初の担当より時間がかかります。前回のworktreeは、ロックされておらず、未コミットの変更がなく、プッシュ済みのときだけ外して使います。</li>
       <li><strong>送れる範囲</strong>：開いているPR（またはPRを作る前のブランチ）だけです。マージ・クローズしたPRへの追加の対応は、新しいIssueにします。</li>
-      <li><code>/ask-issue</code> を使わずに「#12の〜を直して」と頼んでも、同じ手順で担当へ送られます。</li>
+      <li><code>/conversation-issue</code> を使わずに「#12の〜を直して」と頼んでも、同じ手順で担当へ送られます。「変更せずに」「方針だけ」と頼んだときは、<code>-plan</code> と同じく質問になります。</li>
+      <li>修正か質問か判断できないときは、送る前に確認されます。聞くだけなら <code>-plan</code> を付けて送り直します。</li>
+      <li><code>-plan</code> で直し方を聞き、内容に納得したら、<code>-plan</code> なしで「その方針で直してください」と送ると修正されます。</li>
     </ul>
   </section>
 
@@ -582,7 +589,7 @@ node cleanup_worktrees.mjs           # 対象を削除する</code></pre>
           <tr><td>「ADR番号の割り当てが必要」と表示された</td><td>ADRにするかを決め、Issueに「ADRが必要」と書き足してから渡し直します。</td></tr>
           <tr><td>「worktreeで起動されていない」と表示された</td><td>taskworkerを <code>/run-issues</code> 以外から直接起動していないか確認します。</td></tr>
           <tr><td>マージしたのに <code>git worktree list</code> にworktreeが残っている</td><td><code>node cleanup_worktrees.mjs --check</code> で残す理由を確認し、問題なければ <code>node cleanup_worktrees.mjs</code> を実行します。</td></tr>
-          <tr><td><code>/ask-issue</code> で「作業中なので、完了してから送ります」と表示された</td><td>担当のtaskworkerが前の作業を終えるまで待ちます。終わると自動で送られます。</td></tr>
+          <tr><td><code>/conversation-issue</code> で「作業中なので、完了してから送ります」と表示された</td><td>担当のtaskworkerが前の作業を終えるまで待ちます。終わると自動で送られます。</td></tr>
           <tr><td>引き継ぎで「前回のworktreeを外せない」と表示された</td><td>表示された理由（ロック・未コミットの変更・プッシュしていないコミット）を確かめます。前回の作業が動いていなければ、変更をコミット・プッシュするか片付けてから、もう一度頼みます。</td></tr>
           <tr><td>追加の依頼で「プッシュが拒否された」と表示された</td><td>ほかの場所から同じブランチにプッシュされています。どちらの変更を残すかを決めてから、もう一度頼みます。</td></tr>
           <tr><td><code>git switch issue-12-xxx</code> が「already used by worktree」で失敗する</td><td>ブランチはtaskworkerのworktreeでチェックアウト中です。<code>node try_issue.mjs 12</code> でdetached HEADとして取り出します。</td></tr>
@@ -607,7 +614,7 @@ node cleanup_worktrees.mjs           # 対象を削除する</code></pre>
       <li><a href="AGENTS.md">AGENTS.md</a> — dispatcherとtaskworkerが従うリポジトリのルール</li>
       <li><a href="aiworker.md">aiworker.md</a> — このページのMarkdown版</li>
       <li><a href=".claude/skills/run-issues/SKILL.md">.claude/skills/run-issues/SKILL.md</a></li>
-      <li><a href=".claude/skills/ask-issue/SKILL.md">.claude/skills/ask-issue/SKILL.md</a></li>
+      <li><a href=".claude/skills/conversation-issue/SKILL.md">.claude/skills/conversation-issue/SKILL.md</a></li>
       <li><a href="try_issue.mjs">try_issue.mjs</a> — Issueのブランチを動作確認のために取り出す</li>
       <li><a href=".claude/agents/dispatcher.md">.claude/agents/dispatcher.md</a></li>
       <li><a href=".claude/agents/taskworker.md">.claude/agents/taskworker.md</a></li>

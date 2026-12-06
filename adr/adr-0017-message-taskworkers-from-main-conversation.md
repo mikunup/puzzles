@@ -2,7 +2,7 @@
 
 ADR / puzzles・AIによる開発の進め方
 
-> `/run-issues` のtaskworkerは、dispatcherではなくメインの会話が起動する。dispatcherは振り分けとtaskworkerへの依頼文の作成までを行う。実行後の追加の質問・対応依頼は、メインの会話から担当のtaskworkerへ直接送る（`/ask-issue`）。担当に送れないときは、新しいtaskworkerが既存のブランチ・PRの続きとして引き継ぐ。
+> `/run-issues` のtaskworkerは、dispatcherではなくメインの会話が起動する。dispatcherは振り分けとtaskworkerへの依頼文の作成までを行う。実行後の追加の質問・対応依頼は、メインの会話から担当のtaskworkerへ直接送る（`/conversation-issue`）。担当に送れないときは、新しいtaskworkerが既存のブランチ・PRの続きとして引き継ぐ。
 
 | 項目 | 内容 |
 | --- | --- |
@@ -10,7 +10,7 @@ ADR / puzzles・AIによる開発の進め方
 | 決定日 | 2026.12.06 |
 | 決定者 | mikunup（リポジトリ管理者） |
 | 関係者 | Claude Code（作成） |
-| 対象範囲 | `.claude/skills/run-issues/`・`.claude/skills/ask-issue/`・`.claude/agents/dispatcher.md`・`.claude/agents/taskworker.md`・`try_issue.mjs`・`aiworker.md`・`aiworker.html` |
+| 対象範囲 | `.claude/skills/run-issues/`・`.claude/skills/conversation-issue/`・`.claude/agents/dispatcher.md`・`.claude/agents/taskworker.md`・`try_issue.mjs`・`aiworker.md`・`aiworker.html` |
 
 <details>
 <summary>ステータスの意味</summary>
@@ -82,7 +82,7 @@ ADR-0014 で、複数のIssueを `/run-issues` → dispatcher → taskworker の
 
 #### 選択肢 A：taskworkerをメインの会話から起動し、直接送る
 
-dispatcherは振り分けとtaskworkerへの依頼文の作成までを行い、メインの会話（`/run-issues`）がその依頼文でtaskworkerを並列に起動する。実行後の質問・依頼は、`/ask-issue` でメインの会話から担当のtaskworkerへ直接送る。
+dispatcherは振り分けとtaskworkerへの依頼文の作成までを行い、メインの会話（`/run-issues`）がその依頼文でtaskworkerを並列に起動する。実行後の質問・依頼は、`/conversation-issue` でメインの会話から担当のtaskworkerへ直接送る。
 
 - **良い点**：メインの会話が起動したエージェントなので、確実に話しかけられる。taskworkerの報告がメインの会話に直接返るので、エージェントIDとworktreeを報告に載せやすい。
 - **懸念点**：taskworkerの起動と報告のまとめが、メインの会話のモデルに左右される。ADR-0014 で選択肢 Bを選ばなかった理由に近い。依頼文を書き換えずに渡すこと、組の順に起動することをSkillで固定して抑える。
@@ -102,7 +102,7 @@ dispatcherは振り分けとtaskworkerへの依頼文の作成までを行い、
 ## 04. 決定
 
 > **DECISION**
-> 選択肢 A を採用する。`/run-issues` のtaskworkerはメインの会話が起動し、実行後の追加の質問・対応依頼は、`/ask-issue` でメインの会話から担当のtaskworkerへ直接送る。
+> 選択肢 A を採用する。`/run-issues` のtaskworkerはメインの会話が起動し、実行後の追加の質問・対応依頼は、`/conversation-issue` でメインの会話から担当のtaskworkerへ直接送る。
 
 ### 決定の理由
 
@@ -116,7 +116,7 @@ dispatcherは振り分けとtaskworkerへの依頼文の作成までを行い、
 
 - dispatcherはtaskworkerを起動しない。taskworkerへの依頼文（`issue`・`branch`・`base`・`scope`・`adr_number`・`notes`）と、同時に起動する組（最大4件）を返す。
 - メインの会話は、依頼文を書き換えずにtaskworkerへ渡し、エージェントIDをIssue番号と対応づけて控える。`/run-issues` の報告に、Issueごとのエージェント・ブランチ・worktreeを載せる。
-- 追加の質問・依頼は `followup: question | request` の形で送る。question ではファイルを変更しない。request では同じブランチにコミットを積んでプッシュし（強制プッシュはしない）、PRにコメントで対応内容を残す。
+- 追加の質問・依頼は `/conversation-issue [-plan] <Issue番号> <会話の内容>` で受け、`followup: question | request` の形で送る。request か question かは会話の内容から決め、判断できなければ利用者に確認する。`-plan` を付けたときは、内容にかかわらず question にする。question ではファイルを変更せず、修正の依頼の形なら直し方を答える。request では同じブランチにコミットを積んでプッシュし（強制プッシュはしない）、PRにコメントで対応内容を残す。
 - 担当のtaskworkerが動いている（完了通知が届いていない）間は、そのIssueへの依頼を送らず、別のtaskworkerも起動しない。
 - 担当に送れないときは、`mode: continue` で新しいtaskworkerを1人起動する。前回のworktreeは、ロックされておらず、未コミットの変更がなく、手元のブランチがリモートに含まれるときだけ外す。外せなければ止まって報告する。
 - メインの会話は、自分で調べたり直したりせず、依頼をそのまま担当に渡す。
@@ -141,7 +141,7 @@ dispatcherは振り分けとtaskworkerへの依頼文の作成までを行い、
 ### その他の影響
 
 - ADR-0014 の「dispatcherがtaskworkerを起動する」と、選択肢 Bを選ばなかった理由の一部は、この決定で変わる。振り分けの判断と、1つのIssueに1つのブランチ・PRという対応は変わらない。
-- `aiworker.md`・`aiworker.html` の役割・流れ・結果の見方に、メインの会話の役目と `/ask-issue` を追記する。
+- `aiworker.md`・`aiworker.html` の役割・流れ・結果の見方に、メインの会話の役目と `/conversation-issue` を追記する。
 - 開いているPRのworktreeは `node cleanup_worktrees.mjs` で消えないので、追加の依頼中の作業は片付けの対象にならない。
 
 ## 06. 確認と見直し
@@ -171,6 +171,7 @@ dispatcherは振り分けとtaskworkerへの依頼文の作成までを行い、
 | --- | --- | --- | --- |
 | 2026.12.06 | 提案中 | 初版を作成 | Claude Code |
 | 2026.12.06 | 提案中 | 動作確認のための取り出し（`try_issue.mjs`、detached HEAD）を追加 | Claude Code |
+| 2026.12.06 | 提案中 | 依頼の入口を `/conversation-issue` にし、`-plan` で修正せずに質問として送れるようにした | Claude Code |
 
 ---
 

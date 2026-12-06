@@ -1,22 +1,32 @@
 ---
-name: ask-issue
-description: /run-issues で処理したIssueの担当taskworkerに、追加の質問や対応依頼を直接送る。利用者が /ask-issue で呼んだとき、または /run-issues の実行後に「#12に〜を聞いて」「#13の〜を直して」のように特定のIssueの担当へ質問・依頼したときに使う。
-argument-hint: "<Issue番号> <質問や依頼>"
+name: conversation-issue
+description: /run-issues で処理したIssueの担当taskworkerと会話する。会話の内容から、修正の依頼（request）か質問（question）かを決めて直接送る。-plan を付けると、修正せずに質問として送る。利用者が /conversation-issue で呼んだとき、または /run-issues の実行後に「#12に〜を聞いて」「#13の〜を直して」のように特定のIssueの担当へ質問・依頼したときに使う。
+argument-hint: "[-plan] <Issue番号> <会話の内容>"
 ---
 
-# /ask-issue：Issueの担当taskworkerに追加の質問・依頼を送る
+# /conversation-issue：Issueの担当taskworkerと会話する
 
 メインの会話から、Issueを担当したtaskworkerへ直接メッセージを送ります（ADR-0017）。taskworkerは、最初の作業の文脈（読んだIssue、変更した理由、確認結果）を持ったまま答え、対応します。
+
+```text
+/conversation-issue 12 一覧の並び順を作成日の新しい順にしてください   # 修正（request）
+/conversation-issue 12 scope を outline.html だけにした理由は？        # 質問（question）
+/conversation-issue -plan 12 一覧の並び順を作成日の新しい順にしたい    # 修正せず、直し方を質問（question）
+```
 
 **自分では調べたり直したりしません。** 依頼はそのまま担当のtaskworkerに渡し、返ってきた答えを利用者に伝えます。
 
 ## 1. 依頼を読み取る
 
-- 引数（または利用者の発言）から、Issue番号と、質問・依頼の内容を読み取ります。Issue番号がなければ、`/ask-issue 12 〜` の形で指定するよう利用者に伝えます。複数のIssueへの依頼なら、Issueごとに分けます。
+- 引数（または利用者の発言）から、Issue番号と、会話の内容を読み取ります。Issue番号がなければ、`/conversation-issue 12 〜` の形で指定するよう利用者に伝えます。複数のIssueへの依頼なら、Issueごとに分けます。
+- 引数に `-plan`（`--plan` も同じ）があれば、取り除いてから内容を読み取ります。位置はどこでも構いません。
 - 依頼の種類を決めます。
-  - **question**：コードを変えずに答えてほしいこと（「なぜこうしたか」「〜はどうなっているか」）
-  - **request**：変更・コミット・プッシュまでしてほしいこと（「〜を直して」「〜を追加して」）。`needs-confirmation`・`blocked` で止まったIssueへの回答と「続けて」もrequestです。
-  - どちらか判断できないときは、送る前に利用者に確認します。
+  - **`-plan` があるとき**：内容にかかわらず、必ず **question** にします。修正の依頼の形でも、taskworkerはファイルを変更せず、直すならどう直すか（変更するファイル・方針・影響）を答えます。
+  - **`-plan` がないとき**：会話の内容から決めます。
+    - **request**：変更・コミット・プッシュまでしてほしい内容（「〜を直して」「〜を追加して」「〜にして」）。`needs-confirmation`・`blocked` で止まったIssueへの回答と「続けて」も request です。
+    - **question**：コードを変えずに答えてほしい内容（「なぜこうしたか」「〜はどうなっているか」「〜できる？」）
+    - どちらか判断できないときは、送る前に利用者に確認します。「変更せずに聞くだけなら `-plan` を付けてください」と添えます。
+- 利用者が自然な言葉で「変更せずに」「直さずに」「方針だけ」と頼んだときも、`-plan` と同じく question にします。
 
 ## 2. 送り先を決める
 

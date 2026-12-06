@@ -269,13 +269,13 @@ button:disabled { cursor: default; }
         <p class="breadcrumb"><a href="index.html">ADR</a> / puzzles・AIによる開発の進め方</p>
         <p class="eyebrow">ARCHITECTURE DECISION RECORD</p>
         <h1>ADR-0017：<span>/run-issues のtaskworkerはメインの会話から起動し、実行後の質問・依頼もメインの会話から直接送る</span></h1>
-        <p class="lead"><code>/run-issues</code> のtaskworkerは、dispatcherではなくメインの会話が起動する。dispatcherは振り分けとtaskworkerへの依頼文の作成までを行う。実行後の追加の質問・対応依頼は、メインの会話から担当のtaskworkerへ直接送る（<code>/ask-issue</code>）。担当に送れないときは、新しいtaskworkerが既存のブランチ・PRの続きとして引き継ぐ。</p>
+        <p class="lead"><code>/run-issues</code> のtaskworkerは、dispatcherではなくメインの会話が起動する。dispatcherは振り分けとtaskworkerへの依頼文の作成までを行う。実行後の追加の質問・対応依頼は、メインの会話から担当のtaskworkerへ直接送る（<code>/conversation-issue</code>）。担当に送れないときは、新しいtaskworkerが既存のブランチ・PRの続きとして引き継ぐ。</p>
         <dl class="metadata">
           <div><dt>ステータス</dt><dd><span class="status status-proposed">提案中</span></dd></div>
           <div><dt>決定日</dt><dd>2026.12.06</dd></div>
           <div><dt>決定者</dt><dd>mikunup（リポジトリ管理者）</dd></div>
           <div><dt>関係者</dt><dd>Claude Code（作成）</dd></div>
-          <div><dt>対象範囲</dt><dd><code>.claude/skills/run-issues/</code>・<code>.claude/skills/ask-issue/</code>・<code>.claude/agents/dispatcher.md</code>・<code>.claude/agents/taskworker.md</code>・<code>try_issue.mjs</code>・<code>aiworker.md</code>・<code>aiworker.html</code></dd></div>
+          <div><dt>対象範囲</dt><dd><code>.claude/skills/run-issues/</code>・<code>.claude/skills/conversation-issue/</code>・<code>.claude/agents/dispatcher.md</code>・<code>.claude/agents/taskworker.md</code>・<code>try_issue.mjs</code>・<code>aiworker.md</code>・<code>aiworker.html</code></dd></div>
         </dl>
       </header>
 
@@ -324,7 +324,7 @@ button:disabled { cursor: default; }
         <p class="caption">◎：基準を十分に満たす　○：満たす　△：課題がある　×：満たさない</p>
         <h3>選択肢ごとの詳細</h3>
         <div class="options">
-          <article class="panel"><h3>選択肢 A：taskworkerをメインの会話から起動し、直接送る</h3><p class="muted">dispatcherは振り分けとtaskworkerへの依頼文の作成までを行い、メインの会話（<code>/run-issues</code>）がその依頼文でtaskworkerを並列に起動する。実行後の質問・依頼は、<code>/ask-issue</code> でメインの会話から担当のtaskworkerへ直接送る。</p><dl class="pros-cons"><dt>良い点</dt><dd>メインの会話が起動したエージェントなので、確実に話しかけられる。taskworkerの報告がメインの会話に直接返るので、エージェントIDとworktreeを報告に載せやすい。</dd><dt>懸念点</dt><dd>taskworkerの起動と報告のまとめが、メインの会話のモデルに左右される。ADR-0014 で選択肢 Bを選ばなかった理由に近い。依頼文を書き換えずに渡すこと、組の順に起動することをSkillで固定して抑える。</dd></dl></article>
+          <article class="panel"><h3>選択肢 A：taskworkerをメインの会話から起動し、直接送る</h3><p class="muted">dispatcherは振り分けとtaskworkerへの依頼文の作成までを行い、メインの会話（<code>/run-issues</code>）がその依頼文でtaskworkerを並列に起動する。実行後の質問・依頼は、<code>/conversation-issue</code> でメインの会話から担当のtaskworkerへ直接送る。</p><dl class="pros-cons"><dt>良い点</dt><dd>メインの会話が起動したエージェントなので、確実に話しかけられる。taskworkerの報告がメインの会話に直接返るので、エージェントIDとworktreeを報告に載せやすい。</dd><dt>懸念点</dt><dd>taskworkerの起動と報告のまとめが、メインの会話のモデルに左右される。ADR-0014 で選択肢 Bを選ばなかった理由に近い。依頼文を書き換えずに渡すこと、組の順に起動することをSkillで固定して抑える。</dd></dl></article>
           <article class="panel"><h3>選択肢 B：今の構成のまま、dispatcher経由で中継する</h3><p class="muted">メインの会話がdispatcherに依頼を送り、dispatcherが担当のtaskworkerに中継する。</p><dl class="pros-cons"><dt>良い点</dt><dd>ADR-0014 の構成を変えずに済む。</dd><dt>懸念点</dt><dd>中継が入るので、利用者が選んだ「直接依頼する」方針に合わない。依頼のたびにdispatcher（Fable）も動くので、コストが増える。</dd></dl></article>
           <article class="panel"><h3>選択肢 C：現状維持（Issueを書き足して渡し直す）</h3><dl class="pros-cons"><dt>良い点</dt><dd>仕組みを変えずに済む。</dd><dt>懸念点</dt><dd>依頼のたびに文脈のないtaskworkerが最初から読み直す。既存のブランチがあると止まるので、続きの作業にできない。</dd></dl></article>
         </div>
@@ -334,12 +334,12 @@ button:disabled { cursor: default; }
         <div class="section-heading"><span class="section-number">04 /</span><h2 id="decision-title">決定</h2></div>
         <div class="decision">
           <p class="decision-label">DECISION</p>
-          <p class="decision-text">選択肢 A を採用する。<code>/run-issues</code> のtaskworkerはメインの会話が起動し、実行後の追加の質問・対応依頼は、<code>/ask-issue</code> でメインの会話から担当のtaskworkerへ直接送る。</p>
+          <p class="decision-text">選択肢 A を採用する。<code>/run-issues</code> のtaskworkerはメインの会話が起動し、実行後の追加の質問・対応依頼は、<code>/conversation-issue</code> でメインの会話から担当のtaskworkerへ直接送る。</p>
         </div>
         <h3>決定の理由</h3>
         <ul><li>基準1：メインの会話が起動したエージェントには、エージェントIDで確実にメッセージを送れる。2段目のエージェントに届くかどうかに頼らない。</li><li>基準2：振り分けはdispatcher（Fable・medium）のまま。メインの会話は、dispatcherが返した依頼文を書き換えずに、組の順にtaskworkerへ渡すだけにする。</li><li>基準3・4：担当が動いている間は送らない。担当に送れないときは、新しいtaskworkerが前回のworktreeを安全に外せる場合だけ引き継ぐ。</li><li>選択肢 Bは、中継が入り、利用者の方針に合わないため選ばなかった。</li><li>選択肢 Cは、続きの作業にできないため選ばなかった。</li></ul>
         <h3>決めたルール</h3>
-        <ul><li>dispatcherはtaskworkerを起動しない。taskworkerへの依頼文（<code>issue</code>・<code>branch</code>・<code>base</code>・<code>scope</code>・<code>adr_number</code>・<code>notes</code>）と、同時に起動する組（最大4件）を返す。</li><li>メインの会話は、依頼文を書き換えずにtaskworkerへ渡し、エージェントIDをIssue番号と対応づけて控える。<code>/run-issues</code> の報告に、Issueごとのエージェント・ブランチ・worktreeを載せる。</li><li>追加の質問・依頼は <code>followup: question | request</code> の形で送る。question ではファイルを変更しない。request では同じブランチにコミットを積んでプッシュし（強制プッシュはしない）、PRにコメントで対応内容を残す。</li><li>担当のtaskworkerが動いている（完了通知が届いていない）間は、そのIssueへの依頼を送らず、別のtaskworkerも起動しない。</li><li>担当に送れないときは、<code>mode: continue</code> で新しいtaskworkerを1人起動する。前回のworktreeは、ロックされておらず、未コミットの変更がなく、手元のブランチがリモートに含まれるときだけ外す。外せなければ止まって報告する。</li><li>メインの会話は、自分で調べたり直したりせず、依頼をそのまま担当に渡す。</li><li>利用者の動作確認には、<code>node try_issue.mjs &lt;Issue番号&gt;</code> で、Issueのブランチの先端をメインの作業ツリーにdetached HEADで取り出す。ブランチはtaskworkerのworktreeでチェックアウト中なので、<code>git switch</code> では取り出せないためである。ブランチ自体は切り替えないので、追加の依頼で作業中のtaskworkerとも衝突しない。<code>--back</code> で取り出す前の場所に戻る。スクリプトはメインの作業ツリーでだけ動き、変更しているファイルがあれば切り替えない。</li></ul>
+        <ul><li>dispatcherはtaskworkerを起動しない。taskworkerへの依頼文（<code>issue</code>・<code>branch</code>・<code>base</code>・<code>scope</code>・<code>adr_number</code>・<code>notes</code>）と、同時に起動する組（最大4件）を返す。</li><li>メインの会話は、依頼文を書き換えずにtaskworkerへ渡し、エージェントIDをIssue番号と対応づけて控える。<code>/run-issues</code> の報告に、Issueごとのエージェント・ブランチ・worktreeを載せる。</li><li>追加の質問・依頼は <code>/conversation-issue [-plan] &lt;Issue番号&gt; &lt;会話の内容&gt;</code> で受け、<code>followup: question | request</code> の形で送る。request か question かは会話の内容から決め、判断できなければ利用者に確認する。<code>-plan</code> を付けたときは、内容にかかわらず question にする。question ではファイルを変更せず、修正の依頼の形なら直し方を答える。request では同じブランチにコミットを積んでプッシュし（強制プッシュはしない）、PRにコメントで対応内容を残す。</li><li>担当のtaskworkerが動いている（完了通知が届いていない）間は、そのIssueへの依頼を送らず、別のtaskworkerも起動しない。</li><li>担当に送れないときは、<code>mode: continue</code> で新しいtaskworkerを1人起動する。前回のworktreeは、ロックされておらず、未コミットの変更がなく、手元のブランチがリモートに含まれるときだけ外す。外せなければ止まって報告する。</li><li>メインの会話は、自分で調べたり直したりせず、依頼をそのまま担当に渡す。</li><li>利用者の動作確認には、<code>node try_issue.mjs &lt;Issue番号&gt;</code> で、Issueのブランチの先端をメインの作業ツリーにdetached HEADで取り出す。ブランチはtaskworkerのworktreeでチェックアウト中なので、<code>git switch</code> では取り出せないためである。ブランチ自体は切り替えないので、追加の依頼で作業中のtaskworkerとも衝突しない。<code>--back</code> で取り出す前の場所に戻る。スクリプトはメインの作業ツリーでだけ動き、変更しているファイルがあれば切り替えない。</li></ul>
       </section>
 
       <section id="consequences" aria-labelledby="consequences-title">
@@ -347,7 +347,7 @@ button:disabled { cursor: default; }
         <div class="consequences">
           <article class="panel consequence-good"><h3>良い影響</h3><ul><li>PRのレビューで気づいた修正や、止まったIssueへの回答を、Issueを渡し直さずに担当へ頼める。</li><li>担当は最初の作業の文脈を持っているので、答えや修正が早く、ずれにくい。</li><li>taskworkerの報告がメインの会話に直接返るので、報告の中継が1段減る。</li><li>PRを見るだけでなく、メインの作業ツリーで実際に動かして確かめてから、追加の依頼を出せる。</li></ul></article>
           <article class="panel consequence-bad"><h3>受け入れる不利益</h3><ul><li>taskworkerの起動と報告のまとめが、メインの会話のモデルに任される。Skillで手順を固定しても、ADR-0014 の構成より会話ごとのぶれが起きやすい。</li><li>セッションをまたぐと、担当の文脈は失われる。引き継いだtaskworkerは、Issue・PR・差分から読み直す。</li><li>前回のworktreeが外せない場合（ロック・未コミットの変更など）は、利用者が片付けるまで続きを頼めない。</li><li>動作確認で取り出している間、メインの作業ツリーはdetached HEADになる。そのまま自分の作業を始めると、コミットがブランチに残らないので、<code>--back</code> で戻ってから作業する。<code>try_issue.mjs</code> を含まない古いブランチを取り出すと、<code>--back</code> が使えず、表示された <code>git switch</code> のコマンドで戻る。</li></ul></article>
-          <article class="panel"><h3>その他の影響</h3><ul><li>ADR-0014 の「dispatcherがtaskworkerを起動する」と、選択肢 Bを選ばなかった理由の一部は、この決定で変わる。振り分けの判断と、1つのIssueに1つのブランチ・PRという対応は変わらない。</li><li><code>aiworker.md</code>・<code>aiworker.html</code> の役割・流れ・結果の見方に、メインの会話の役目と <code>/ask-issue</code> を追記する。</li><li>開いているPRのworktreeは <code>node cleanup_worktrees.mjs</code> で消えないので、追加の依頼中の作業は片付けの対象にならない。</li></ul></article>
+          <article class="panel"><h3>その他の影響</h3><ul><li>ADR-0014 の「dispatcherがtaskworkerを起動する」と、選択肢 Bを選ばなかった理由の一部は、この決定で変わる。振り分けの判断と、1つのIssueに1つのブランチ・PRという対応は変わらない。</li><li><code>aiworker.md</code>・<code>aiworker.html</code> の役割・流れ・結果の見方に、メインの会話の役目と <code>/conversation-issue</code> を追記する。</li><li>開いているPRのworktreeは <code>node cleanup_worktrees.mjs</code> で消えないので、追加の依頼中の作業は片付けの対象にならない。</li></ul></article>
         </div>
       </section>
 
@@ -376,6 +376,7 @@ button:disabled { cursor: default; }
           <tbody>
             <tr><th scope="row">2026.12.06</th><td><span class="status status-proposed">提案中</span></td><td>初版を作成</td><td>Claude Code</td></tr>
             <tr><th scope="row">2026.12.06</th><td><span class="status status-proposed">提案中</span></td><td>動作確認のための取り出し（<code>try_issue.mjs</code>、detached HEAD）を追加</td><td>Claude Code</td></tr>
+            <tr><th scope="row">2026.12.06</th><td><span class="status status-proposed">提案中</span></td><td>依頼の入口を <code>/conversation-issue</code> にし、<code>-plan</code> で修正せずに質問として送れるようにした</td><td>Claude Code</td></tr>
           </tbody>
         </table></div>
       </section>
