@@ -9,9 +9,9 @@
 | 解決するサブドメイン | 業務分析：業務の流れと対象の整理 |
 | 対応 | 業務フローとオブジェクトモデルを同じコンテキストで扱う |
 | 種別・担当チーム | 未確定 |
-| 実現手段 | `business_flow.html`・`object_model.html`、`build_model_markdown.mjs`、本書に定義するAIとの会話・資料反映の手順。Skillsなども責務を実現する手段として扱う |
-| 更新日 | 2026.11.15 |
-| 版数 | v0.8（定義中） |
+| 実現手段 | `business_flow.html`・`object_model.html`、`business_flow.html` のデスクトップ版（`electron/`）、`build_model_markdown.mjs`、本書に定義するAIとの会話・資料反映の手順。Skillsなども責務を実現する手段として扱う |
+| 更新日 | 2026.12.06 |
+| 版数 | v0.9（定義中） |
 
 ## 01. 解決する領域
 
@@ -177,7 +177,7 @@ DB、API、画面、実装コード、テストは両資料から具体化する
 
 #### 業務フロー
 
-`business_flow.html`は、担当、情報項目／ステータス、作業・帳票、接続を扱う。現在はJSON・Markdown・HTMLを出力できる。
+`business_flow.html`は、担当、情報項目／ステータス、作業・帳票、接続を扱う。現在はJSON・Markdown・HTMLを出力できる。デスクトップ版（`electron/`）では、編集内容を `electron/datas/business_flow.json` にも自動保存する。このファイルは「全タブをJSON保存」と同じ形式で、MD生成の入力にはしない。
 
 - 矢印だけから、分岐条件、実行条件、例外処理を確定しない。矢印の文字・補足は利用者が書いた条件・補足として扱い、文字のない矢印の条件を推測しない。
 - 担当の列を、そのままシステムのアクセス権限とみなさない。
@@ -212,6 +212,7 @@ DB、API、画面、実装コード、テストは両資料から具体化する
 | 仕様書未作成 | 業務フローを作成・編集する | ブラウザ：[business_flow.html](../business_flow.html) | 実装済み | RESP-001 |
 | 仕様書未作成 | オブジェクトモデルを作成・編集する | ブラウザ：[object_model.html](../object_model.html) | 実装済み | RESP-002 |
 | 仕様書未作成 | 業務フローをJSON保存・読み込み、MD・HTML出力する | ブラウザ：business_flow.html | 実装済み | RESP-003 |
+| [electron/README.md](../electron/README.md) | 業務フローをデスクトップアプリで編集し、JSONファイルへ自動保存する | Electron：`electron/` で `npm run flow`（保存先 `electron/datas/business_flow.json`） | 実装済み。オブジェクトモデルは未対応 | RESP-001・RESP-003 |
 | 仕様書未作成 | オブジェクトモデルをJSON保存・読み込み、テキストコピーする | ブラウザ：object_model.html | 実装済み | RESP-003 |
 | 本節・形式の考え方 | 保存JSONの編集結果をHTMLへ反映する | AIまたは開発者によるファイル更新 | 運用手順。自動反映は未実装 | RESP-001・RESP-002・RESP-003 |
 | 仕様書未作成。本節に実行方法を記載 | HTMLからMDを生成・更新確認する | Node.jsスクリプト：[build_model_markdown.mjs](../build_model_markdown.mjs) | 実装済み | RESP-003 |
@@ -251,3 +252,4 @@ HTMLからMDを作成するスクリプトは、ブラウザの保存・出力�
 | 2026.11.15 | v0.6 | AIとの会話で行う質問・レビュー・開発をツールの責務・機能一覧から外し、資料の利用方法として整理。SPEC-0001を取り下げ | Codex |
 | 2026.11.15 | v0.7 | HTMLからMDを生成・更新確認するスクリプトを機能一覧に追加し、画面からの出力と区別 | Codex |
 | 2026.11.15 | v0.8 | Contextを責務の実現手段全体として整理。スクリプト・Skills・CLI・AIへの依頼手順を含む一覧に変更し、会話によるRESP-004・RESP-005を位置付け直した | Codex |
+| 2026.12.06 | v0.9 | 業務フローのデスクトップ版（Electron、`electron/datas/business_flow.json` への自動保存）を実現手段・機能一覧に追加 | Claude Code |

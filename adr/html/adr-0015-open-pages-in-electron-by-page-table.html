@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <!-- このファイルは adr/adr-0015-open-pages-in-electron-by-page-table.md から node adr/build_index.mjs で生成しています。直接編集せず、Markdownを編集してください。 -->
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="ADR-0015：Electron版はページの対応表で複数のHTMLを開き、ページごとのJSONファイルに保存する">
+  <title>ADR-0015 Electron版はページの対応表で複数のHTMLを開き、ページごとのJSONファイルに保存する｜DECISION RECORD</title>
+  <style>
+    :root {
+      color-scheme:light;
+      --surface:#ffffff;
+    }
+    * { box-sizing:border-box; }
+    html { scroll-behavior:smooth; }
+    body { margin:0; background:var(--paper); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue","Hiragino Kaku Gothic ProN","Noto Sans JP",Meiryo,sans-serif; line-height:1.85; overflow-wrap:anywhere; }
+    a { color:var(--green); text-underline-offset:4px; }
+    :focus-visible { outline:3px solid #b07854; outline-offset:4px; }
+    .skip-link { position:fixed; top:12px; left:12px; padding:8px 16px; background:var(--surface); transform:translateY(-160%); z-index:10; }
+    .skip-link:focus { transform:translateY(0); }
+    .layout { width:min(1240px,calc(100% - 64px)); margin:auto; display:grid; grid-template-columns:230px minmax(0,1fr); gap:64px; align-items:start; }
+    .sidebar { position:sticky; top:0; max-height:100dvh; overflow-y:auto; padding:40px 24px 32px 0; border-right:1px solid var(--line); }
+    .brand { display:flex; align-items:center; gap:10px; font-size:12px; font-weight:700; letter-spacing:.08em; }
+    .mark { flex-shrink:0; width:15px; height:15px; margin-right:5px; background:var(--green); border-radius:3px; box-shadow:5px -5px 0 var(--brown); }
+    .sidebar-description { color:var(--muted); font-size:12px; margin:16px 0 35px; }
+    .toc-label { color:var(--brown); font-size:10px; font-weight:700; letter-spacing:.18em; margin:0 0 12px; }
+    .toc { list-style:none; margin:0; padding:0; }
+    .toc li { margin:5px 0; }
+    .toc a { display:flex; align-items:baseline; gap:12px; padding:9px 12px; text-decoration:none; border-radius:6px; font-size:13px; }
+    .toc a:hover,.toc a:focus-visible { background:#eaf0e8; }
+    .toc-number { font:11px ui-monospace,monospace; color:var(--brown); }
+    .sidebar-note { border-top:1px solid var(--line); margin-top:30px; padding-top:18px; font-size:11px; color:var(--muted); }
+    main { min-width:0; padding-top:36px; }
+    .document-header { padding:0 0 38px; }
+    .breadcrumb { font-size:11px; color:var(--muted); margin:0 0 36px; }
+    .eyebrow { color:var(--brown); font-size:11px; font-weight:700; letter-spacing:.2em; margin:0 0 14px; }
+    h1 { font-size:clamp(30px,3.5vw,44px); line-height:1.5; letter-spacing:.025em; margin:0 0 20px; }
+    .lead { max-width:650px; color:var(--muted); font-size:15px; margin:0 0 24px; }
+    .metadata { display:flex; flex-wrap:wrap; gap:8px 24px; margin:0; font-size:12px; }
+    .metadata div { display:flex; gap:10px; }
+    .metadata dt { color:var(--muted); }
+    .metadata dd { margin:0; }
+    section { border-top:1px solid var(--line); padding:36px 0 40px; scroll-margin-top:24px; }
+    .section-heading { display:flex; align-items:baseline; gap:14px; margin-bottom:20px; }
+    .section-number { font:13px ui-monospace,monospace; color:var(--brown); }
+    h2 { font-size:23px; letter-spacing:.03em; margin:0; }
+    h3 { font-size:16px; margin:24px 0 12px; }
+    p { margin:0 0 16px; font-size:14px; }
+    .muted { color:var(--muted); }
+    .panel { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:24px; }
+    .panel h3 { margin-top:0; }
+    .panel > :last-child { margin-bottom:0; }
+    .two-columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; }
+    .callout { padding:18px 22px; border-left:3px solid var(--brown); border-radius:0 8px 8px 0; background:#eaece3; font-size:13px; margin:20px 0 0; }
+    .callout strong { display:block; margin-bottom:4px; }
+    ul,ol { padding-left:22px; font-size:14px; }
+    li + li { margin-top:8px; }
+    .table-wrap { overflow-x:auto; border:1px solid var(--line); border-radius:9px; background:var(--surface); }
+    table { width:100%; border-collapse:collapse; text-align:left; font-size:13px; }
+    th,td { padding:13px 18px; border-bottom:1px solid var(--line); vertical-align:top; }
+    thead { background:#eaece3; }
+    tbody tr:last-child th,tbody tr:last-child td { border-bottom:0; }
+    tbody th { font-weight:500; }
+    code,pre { font-family:ui-monospace,SFMono-Regular,Consolas,monospace; }
+    code { font-size:.92em; }
+    pre { overflow:auto; margin:16px 0 0; background:#eaece3; border:1px solid var(--line); border-radius:8px; padding:20px; font-size:12px; line-height:1.75; overflow-wrap:normal; }
+    .preview { min-height:140px; border:1px dashed #b8c4b9; border-radius:8px; padding:24px; background:var(--surface); display:grid; place-items:center; text-align:center; color:var(--muted); font-size:13px; }
+    .caption { color:var(--muted); font-size:12px; margin-top:10px; }
+    .steps { list-style:none; padding:0; margin:0; counter-reset:step; }
+    .steps li { display:grid; grid-template-columns:30px 1fr; gap:14px; margin:0; padding:16px 0; border-bottom:1px solid var(--line); counter-increment:step; }
+    .steps li::before { content:counter(step,decimal-leading-zero); font:12px/30px ui-monospace,monospace; color:var(--brown); }
+    .steps li:last-child { border:0; }
+    .steps strong { display:block; font-size:14px; }
+    .steps p { margin:4px 0 0; color:var(--muted); font-size:13px; }
+    .reference-list { list-style:none; padding:0; margin:0; }
+    .reference-list li { border-bottom:1px solid var(--line); padding:14px 0; margin:0; }
+    .reference-list small { display:block; color:var(--muted); font-size:12px; margin-top:4px; }
+    footer { display:flex; justify-content:space-between; flex-wrap:wrap; gap:12px; padding:24px 0 36px; border-top:1px solid var(--line); color:var(--muted); font-size:11px; }
+    @media(max-width:900px) {
+      .layout { width:calc(100% - 40px); grid-template-columns:190px minmax(0,1fr); gap:32px; }
+      .sidebar { padding-right:16px; }
+      .brand { font-size:11px; }
+      .two-columns { grid-template-columns:1fr; }
+    }
+    @media(max-width:680px) {
+      .layout { width:calc(100% - 36px); grid-template-columns:1fr; gap:0; }
+      .sidebar { position:static; max-height:none; overflow:visible; padding:28px 0 24px; border-right:0; border-bottom:1px solid var(--line); }
+      .sidebar-description { margin:12px 0 20px; }
+      .toc { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 8px; }
+      .toc li { margin:0; }
+      .toc a { padding:7px 8px; font-size:12px; gap:8px; }
+      .sidebar-note { display:none; }
+      main { padding-top:24px; }
+      .breadcrumb { margin-bottom:24px; }
+      h2 { font-size:20px; }
+      .panel { padding:20px; }
+      section { padding:28px 0 32px; }
+    }
+    @media(prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } }
+    @media print {
+      body { print-color-adjust:exact; -webkit-print-color-adjust:exact; }
+      .layout { display:block; width:100%; }
+      .sidebar,.skip-link,.back-to-top { display:none; }
+      main { padding:0; }
+      .panel,.callout,pre,tr { break-inside:avoid; }
+      pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+    }
+    /* ADR 固有の部品 */
+    h1 span { color:var(--brown); }
+    .toc-number { flex-shrink:0; white-space:nowrap; }
+    .table-wrap table { min-width:680px; }
+    .table-wrap td { min-width:6em; }
+    tbody th[scope="row"] { min-width:150px; }
+    th code, td code { white-space:nowrap; }
+    .metadata { gap:10px 28px; }
+    .metadata div { align-items:center; }
+    .status { display:inline-block; padding:1px 10px; border-radius:999px; font-size:11px; font-weight:700; letter-spacing:.06em; border:1px solid currentColor; white-space:nowrap; }
+    .status-proposed { color:var(--brown); background:#f3ebe5; }
+    .status-accepted { color:#fff; background:var(--green); border-color:var(--green); }
+    .status-rejected { color:#8a3b2e; background:#f6e8e4; }
+    .status-deprecated { color:var(--muted); background:#eceee8; }
+    .status-superseded { color:var(--muted); background:#eceee8; text-decoration:line-through; }
+    .status-guide { border:1px dashed #b8c4b9; border-radius:10px; padding:16px 20px; margin:0 0 36px; background:var(--surface); }
+    .status-guide ul { list-style:none; padding:0; margin:0; display:grid; gap:8px; font-size:13px; }
+    .status-guide li { margin:0; display:flex; align-items:center; gap:12px; }
+    .status-guide .status { min-width:64px; text-align:center; }
+    .chosen { display:inline-block; margin-left:8px; padding:0 8px; border-radius:999px; background:var(--green); color:#fff; font-size:10px; letter-spacing:.06em; vertical-align:middle; }
+    .score { display:inline-block; width:22px; font-weight:700; }
+    .score.good { color:var(--green); }
+    .score.fair { color:#4c6b57; }
+    .score.poor { color:var(--brown); }
+    .options,.consequences { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
+    .pros-cons { margin:0; font-size:13px; }
+    .pros-cons dt { color:var(--brown); font-size:11px; font-weight:700; letter-spacing:.1em; margin-top:10px; }
+    .pros-cons dd { margin:2px 0 0; }
+    .decision { border:2px solid var(--green); border-radius:12px; padding:22px 26px; background:var(--surface); }
+    .decision-label { color:var(--green); font-size:11px; font-weight:700; letter-spacing:.2em; margin:0 0 6px; }
+    .decision-text { font-size:17px; font-weight:700; line-height:1.7; margin:0; }
+    .consequence-good { border-top:3px solid var(--green); }
+    .consequence-bad { border-top:3px solid var(--brown); }
+    .review { margin-top:20px; }
+    @media(max-width:1100px) { .options,.consequences { grid-template-columns:1fr; } }
+    @media(max-width:680px) { .status-guide li { align-items:flex-start; flex-direction:column; gap:4px; } }
+    @media print { .status-guide { display:none; } .decision,.status { print-color-adjust:exact; -webkit-print-color-adjust:exact; } }
+  </style>
+<!-- bases:styles:start -->
+<style>
+/* puzzles共通基準。sync_styles.mjsで各HTMLに埋め込む。実行時の読み込みは不要。 */
+:root {
+  color-scheme: light;
+  --green: #044523;
+  --brown: #7e513c;
+  --paper: #f6f5ef;
+  --ink: #203a2c;
+  --muted: #627067;
+  --line: #dce2d9;
+  --focus: #b07854;
+  --hover: #eaf0e8;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { background: var(--paper); color: var(--ink); }
+button, input, textarea, select { font-family: inherit; }
+a { color: var(--green); text-underline-offset: 4px; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
+button:disabled { cursor: default; }
+.mark {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  border-radius: 3px;
+  box-shadow: 5px -5px 0 var(--brown);
+}
+
+/* 選択は深緑・太字・下辺線で示し、塗りと文字の下線は付けない（outline.html型）。横スクロール内でもフォーカスを見せる。 */
+[role="tab"][aria-selected="true"] {
+  background: transparent;
+  color: var(--green);
+  border-bottom-color: var(--green);
+  font-weight: 700;
+  text-decoration: none;
+}
+[role="tab"][aria-selected="true"] .num,
+[role="tab"][aria-selected="true"] .number { color: var(--brown); }
+[role="tablist"] [role="tab"]:focus-visible { outline-offset: -3px; }
+[role="tablist"] { min-width: 0; }
+[role="tabpanel"] { min-width: 0; }
+
+/* 画面全体の幅を編集に使う。既存の全幅エディターには余白を重ねない。 */
+@media screen {
+  body[data-layout="sheet"] > header,
+  body[data-layout="sheet"] > main,
+  body[data-layout="sheet"] > footer {
+    width: calc(100% - 48px);
+    margin-inline: auto;
+  }
+  body[data-layout="document"] .layout {
+    width: min(1440px, calc(100% - 64px));
+    gap: 40px;
+    grid-template-columns: 220px minmax(0, 1fr);
+  }
+  body[data-layout="document"] main > section > p { max-width: 76ch; }
+  body[data-layout="workspace"] .workspace-head,
+  body[data-layout="workspace"] .doc-head { flex-wrap: wrap; }
+  body[data-layout="workspace"] .focus-bar { flex-wrap: wrap; }
+  body[data-layout="workspace"] .tabsbar > .tabs { flex: 1 1 auto; }
+  body[data-layout="workspace"] .editor { min-width: 0; }
+  body[data-layout="workspace"] .doc-title { flex: 1 1 240px; width: auto; }
+  body[data-layout="workspace"] #panel { font-size: 12px; white-space: nowrap; }
+  body[data-layout="workspace"] :is(.doc-title, #model-title, .workspace-title input):focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
+@media screen and (max-width: 900px) {
+  body[data-layout="document"] .layout {
+    width: calc(100% - 40px);
+    gap: 24px;
+    grid-template-columns: 180px minmax(0, 1fr);
+  }
+}
+@media screen and (max-width: 760px) {
+  body > header { flex-wrap: wrap; }
+  body[data-layout="sheet"] > header,
+  body[data-layout="sheet"] > main,
+  body[data-layout="sheet"] > footer { width: calc(100% - 36px); }
+  body[data-layout="document"] .layout {
+    width: calc(100% - 36px);
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  body[data-layout="document"] .sidebar {
+    position: static;
+    max-height: none;
+    overflow: visible;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    padding: 24px 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+<!-- bases:styles:end -->
+</head>
+<body data-layout="document" id="top">
+  <a class="skip-link" href="#main-content">本文へスキップ</a>
+  <div class="layout">
+    <aside class="sidebar" aria-label="ADRのナビゲーション">
+      <div class="brand"><span class="mark" aria-hidden="true"></span>DECISION RECORD</div>
+      <p class="sidebar-description">ADR-0015<br>アーキテクチャ決定レコード</p>
+      <nav aria-labelledby="toc-title">
+        <p class="toc-label" id="toc-title">CONTENTS / 目次</p>
+        <ol class="toc">
+          <li><a href="#context"><span class="toc-number">01</span>背景・課題</a></li>
+          <li><a href="#drivers"><span class="toc-number">02</span>判断基準</a></li>
+          <li><a href="#options"><span class="toc-number">03</span>検討した選択肢</a></li>
+          <li><a href="#decision"><span class="toc-number">04</span>決定</a></li>
+          <li><a href="#consequences"><span class="toc-number">05</span>結果・影響</a></li>
+          <li><a href="#follow-up"><span class="toc-number">06</span>確認と見直し</a></li>
+          <li><a href="#related"><span class="toc-number">07</span>関連ADR・参考資料</a></li>
+          <li><a href="#history"><span class="toc-number">08</span>変更履歴</a></li>
+        </ol>
+      </nav>
+      <div class="sidebar-note"><a href="index.html">ADR一覧へ戻る</a><br><br>このページの元データ（Markdown）：<br><a href="../adr-0015-open-pages-in-electron-by-page-table.md">adr-0015-open-pages-in-electron-by-page-table.md</a></div>
+    </aside>
+
+    <main id="main-content" tabindex="-1">
+      <header class="document-header">
+        <p class="breadcrumb"><a href="index.html">ADR</a> / puzzles・デスクトップ版（electron/）</p>
+        <p class="eyebrow">ARCHITECTURE DECISION RECORD</p>
+        <h1>ADR-0015：<span>Electron版はページの対応表で複数のHTMLを開き、ページごとのJSONファイルに保存する</span></h1>
+        <p class="lead"><code>electron/</code> のデスクトップ版は、<code>main.js</code> の対応表（ページ名 → HTML・保存ファイル）で複数のページを扱う。ページはメニュー「表示」と起動時の <code>--page=&lt;ページ名&gt;</code> で切り替え、各ページは表示中のページに対応する <code>electron/datas/&lt;ページ名&gt;.json</code> だけを、<code>globalThis.puzzlesFile</code> を通して読み書きする。</p>
+        <dl class="metadata">
+          <div><dt>ステータス</dt><dd><span class="status status-proposed">提案中</span></dd></div>
+          <div><dt>決定日</dt><dd>2026.12.06</dd></div>
+          <div><dt>決定者</dt><dd>mikunup（リポジトリ管理者）</dd></div>
+          <div><dt>関係者</dt><dd>Claude Code（作成）</dd></div>
+          <div><dt>対象範囲</dt><dd><code>electron/main.js</code>・<code>electron/preload.js</code>・<code>electron/package.json</code>、Electron版に対応するHTML（<code>outline.html</code>・<code>business_flow.html</code>、今後追加するページ）</dd></div>
+        </dl>
+      </header>
+
+      <div class="status-guide" role="region" aria-label="ステータスの意味">
+        <p class="toc-label">STATUS / ステータスの意味</p>
+        <ul>
+          <li><span class="status status-proposed">提案中</span>レビュー・合意を待っている状態。</li>
+          <li><span class="status status-accepted">承認</span>合意され、この決定に従って進める状態。</li>
+          <li><span class="status status-rejected">却下</span>検討したが採用しなかった状態。理由を残します。</li>
+          <li><span class="status status-deprecated">廃止</span>前提が変わり、もう従わない状態。</li>
+          <li><span class="status status-superseded">置換</span>別のADRで置き換えた状態。「関連ADR」に後継を記載します。</li>
+        </ul>
+      </div>
+
+      <section id="context" aria-labelledby="context-title">
+        <div class="section-heading"><span class="section-number">01 /</span><h2 id="context-title">背景・課題</h2></div>
+        <p><code>electron/</code> は <code>outline.html</code> 専用のデスクトップ版として作られた。業務フロー図（Issue #17）とオブジェクトモデル（Issue #18）もデスクトップ版で開き、ファイルに保存したい。</p>
+        <div class="two-columns">
+          <article class="panel"><h3>現状</h3><ul><li><code>main.js</code> は起動するページ（<code>outline.html</code>）と保存先（<code>datas/outline.json</code>）を定数で固定している。</li><li><code>preload.js</code> の <code>puzzlesFile</code> と IPC 名（<code>outline:load</code>・<code>outline:save</code>）がアウトライン専用で、ほかのページから使えない。</li><li>リポジトリ内のリンクからアプリ内で別のページへ移れるが、メニューから開く手段や、ページごとの保存先の決まりがない。</li></ul></article>
+          <article class="panel"><h3>制約・前提</h3><ul><li>外部パッケージは追加しない（ADR-0003）。</li><li>ブラウザ版の HTML は、これまでどおり localStorage にだけ保存する。<code>globalThis.puzzlesFile</code> がないときの動きを変えない。</li><li>アウトラインの Electron 版（保存・今日のタスク・ショートカット）の動きを変えない。</li><li>業務分析の更新フロー（ADR-0010・ADR-0012）は変えない。保存ファイルは MD 生成の入力にしない。</li></ul></article>
+        </div>
+        <aside class="callout" aria-label="この ADR で決めること"><strong>この ADR で決めること</strong>Electron 版で複数のページを、どの仕組みで開き、どこへ保存するか。</aside>
+      </section>
+
+      <section id="drivers" aria-labelledby="drivers-title">
+        <div class="section-heading"><span class="section-number">02 /</span><h2 id="drivers-title">判断基準</h2></div>
+        <ol class="steps">
+          <li><div><strong>ページを追加しやすいこと</strong><p>オブジェクトモデルなど、今後のページ追加で <code>main.js</code>・<code>preload.js</code> の大きな書き換えを要しない。</p></div></li>
+          <li><div><strong>別のページの保存ファイルを上書きしないこと</strong><p>ページを切り替えた直後の保存などで、保存先が取り違えられない。</p></div></li>
+          <li><div><strong>ブラウザ版と既存のアウトラインの動きを変えないこと</strong><p>HTML はブラウザ版と同じファイルを使い、Electron 版だけの処理は <code>puzzlesFile</code> があるときに限る。</p></div></li>
+        </ol>
+      </section>
+
+      <section id="options" aria-labelledby="options-title">
+        <div class="section-heading"><span class="section-number">03 /</span><h2 id="options-title">検討した選択肢</h2></div>
+        <div class="table-wrap" role="region" aria-label="検討した選択肢" tabindex="0"><table>
+          <thead><tr><th scope="col">判断基準</th><th scope="col">選択肢 A：ページの対応表と送り元による保存先の決定<span class="chosen">採用</span></th><th scope="col">選択肢 B：ページごとに専用の IPC・preload を作る</th><th scope="col">選択肢 C：ページごとに別の Electron アプリにする</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">ページ追加のしやすさ</th><td><span class="score good">◎</span>対応表に1行足すだけ。メニューにも自動で並ぶ</td><td><span class="score poor">△</span>ページごとに IPC 名と preload の関数を足す</td><td><span class="score poor">×</span>フォルダ・package.json・依存を複製する</td></tr>
+            <tr><th scope="row">保存先の取り違え防止</th><td><span class="score good">◎</span>メインプロセスが送り元のページから保存先を決め、一致しない保存は拒否する</td><td><span class="score fair">○</span>IPC 名で分かれるが、送り元のページは確かめない</td><td><span class="score good">◎</span>アプリが別なので混ざらない</td></tr>
+            <tr><th scope="row">ブラウザ版・アウトラインへの影響</th><td><span class="score fair">○</span><code>puzzlesFile</code> の形は同じ。IPC 名は変わる</td><td><span class="score fair">○</span>アウトラインはそのまま</td><td><span class="score fair">○</span>アウトラインはそのまま</td></tr>
+          </tbody>
+        </table></div>
+        <p class="caption">◎：基準を十分に満たす　○：満たす　△：課題がある　×：満たさない</p>
+        <h3>選択肢ごとの詳細</h3>
+        <div class="options">
+          <article class="panel"><h3>選択肢 A：ページの対応表と送り元による保存先の決定</h3><p class="muted"><code>main.js</code> に <code>PAGES</code>（ページ名 → 表示名・HTML・保存ファイル・メニューのキー）を置く。<code>preload.js</code> は表示中のページに保存ファイルがあるときだけ <code>puzzlesFile</code> を公開し、メインプロセスは IPC の送り元が表示しているページから保存先を決める。</p><dl class="pros-cons"><dt>良い点</dt><dd>ページの追加が対応表の1行で済む。保存先をページから決めるため、HTML から任意のパスを指定できず、取り違えもない。</dd><dt>懸念点</dt><dd>IPC 名がアウトライン専用の名前から変わる（<code>puzzlesFile</code> の形は同じなので、HTML 側の変更はない）。</dd></dl></article>
+          <article class="panel"><h3>選択肢 B：ページごとに専用の IPC・preload を作る</h3><p class="muted"><code>outline:load</code> と同じ形で、<code>business_flow:load</code> などをページごとに追加する。</p><dl class="pros-cons"><dt>良い点</dt><dd>既存のアウトラインのコードに手を入れない。</dd><dt>懸念点</dt><dd>ページを足すたびに同じ処理が増える。送り元のページを確かめないため、別のページから保存できてしまう。</dd></dl></article>
+          <article class="panel"><h3>選択肢 C：ページごとに別の Electron アプリにする</h3><p class="muted"><code>electron-flow/</code> のように、ページごとにフォルダを分ける。</p><dl class="pros-cons"><dt>良い点</dt><dd>ページ間の影響がない。</dd><dt>懸念点</dt><dd>Electron 本体をページの数だけインストールし、メニューやリンクの扱いも重複する。アプリ間でページを行き来できない。</dd></dl></article>
+        </div>
+      </section>
+
+      <section id="decision" aria-labelledby="decision-title">
+        <div class="section-heading"><span class="section-number">04 /</span><h2 id="decision-title">決定</h2></div>
+        <div class="decision">
+          <p class="decision-label">DECISION</p>
+          <p class="decision-text">Electron 版は、選択肢 A（ページの対応表と送り元による保存先の決定）を採用する。保存ファイルは <code>electron/datas/</code> に置き、形式は各ページの「全タブをJSON保存」と同じにする。</p>
+        </div>
+        <h3>決定の理由</h3>
+        <ul><li>対応表に1行足すだけでページを追加でき、メニュー「表示」の項目も対応表から作るため、追加漏れが起きない（基準 1）。</li><li>保存先を HTML ではなくメインプロセスが送り元のページから決めるため、別のページのファイルを上書きしない（基準 2）。</li><li>HTML から見た <code>puzzlesFile</code>（<code>label</code>・<code>load()</code>・<code>save(json)</code>）の形は変えないため、<code>outline.html</code> は変更不要で、ブラウザ版の動きも変わらない（基準 3）。</li><li>選択肢 B は、ページを足すたびに同じ処理が増え、送り元を確かめないため選ばなかった。</li><li>選択肢 C は、インストールと設定が重複し、ページ間を行き来できないため選ばなかった。</li></ul>
+        <h3>決まり</h3>
+        <ul><li>ページ名は HTML のファイル名（拡張子なし）とし、保存ファイルは <code>electron/datas/&lt;ページ名&gt;.json</code> とする。</li><li>保存ファイルの形式は、そのページの「全タブをJSON保存」と同じにし、ブラウザ版の読み込みでそのまま開けるようにする。</li><li>書き込みは一時ファイルに書いてから置き換える。localStorage にもバックアップとして並行して保存し、保存ファイルがないときは localStorage から読み込む。</li><li>起動時のページは <code>npm start</code>（アウトライン）を既定とし、ほかのページは <code>--page=&lt;ページ名&gt;</code>（<code>npm run flow</code> など）で指定する。</li><li>対応表にないページ（README.html など）も、リポジトリ内の HTML ならアプリ内で開けるが、<code>puzzlesFile</code> は公開しない。</li></ul>
+      </section>
+
+      <section id="consequences" aria-labelledby="consequences-title">
+        <div class="section-heading"><span class="section-number">05 /</span><h2 id="consequences-title">結果・影響</h2></div>
+        <div class="consequences">
+          <article class="panel consequence-good"><h3>良い影響</h3><ul><li>業務フロー図をデスクトップ版で開き、<code>electron/datas/business_flow.json</code> に自動保存できる。</li><li>オブジェクトモデル（Issue #18）は、対応表への追加と HTML 側の <code>puzzlesFile</code> 対応だけで同じ仕組みに乗せられる。</li></ul></article>
+          <article class="panel consequence-bad"><h3>受け入れる不利益</h3><ul><li>保存ファイルを持つページは、HTML 側で <code>puzzlesFile</code> があるときの読み込み・保存・保存状態の表示を、ページごとに実装する。</li><li><code>package.json</code> の <code>name</code> を <code>puzzles-desktop</code> に変えたため、アプリ内の localStorage の置き場所が変わらないよう、<code>main.js</code> で以前のフォルダ（<code>puzzles-outline</code>）に固定している。</li></ul></article>
+          <article class="panel"><h3>その他の影響</h3><ul><li>IPC 名が <code>outline:load</code>・<code>outline:save</code> から <code>puzzles-file:info</code>・<code>puzzles-file:load</code>・<code>puzzles-file:save</code> に変わる。</li><li><code>.gitignore</code> は <code>/electron/datas/</code> を除外済みのため、変更しない。</li></ul></article>
+        </div>
+      </section>
+
+      <section id="follow-up" aria-labelledby="follow-up-title">
+        <div class="section-heading"><span class="section-number">06 /</span><h2 id="follow-up-title">確認と見直し</h2></div>
+        <div class="two-columns review">
+          <article class="panel"><h3>確認する指標</h3><ul><li>ページを追加するときに、<code>main.js</code> の変更が対応表への追加だけで済んでいること。</li><li>保存ファイルの取り違え（別のページのデータが書き込まれる）が起きていないこと。</li></ul></article>
+          <article class="panel"><h3>見直しの条件・時期</h3><ul><li>1つのページで複数の保存ファイルを扱う必要が出たとき、または複数のウィンドウで別々のページを同時に開く必要が出たとき。</li><li>保存ファイルから MD を生成するなど、保存ファイルを業務分析の更新フローに組み込むことになったとき（ADR-0010・ADR-0012 の見直しとあわせて検討する）。</li></ul></article>
+        </div>
+      </section>
+
+      <section id="related" aria-labelledby="related-title">
+        <div class="section-heading"><span class="section-number">07 /</span><h2 id="related-title">関連ADR・参考資料</h2></div>
+        <ul class="reference-list">
+          <li><a href="adr-0003-use-nodejs-for-scripts.html">ADR-0003：リポジトリのスクリプトをNode.jsに統一し、Pythonを使わない</a><small>依存する。外部パッケージを追加しない。</small></li>
+          <li><a href="adr-0010-generate-model-markdown-from-html.html">ADR-0010：業務フローとオブジェクトモデルのHTML更新後にMarkdownを生成する</a><small>関連する。保存ファイルは MD 生成の入力にしない。</small></li>
+          <li><a href="adr-0012-roundtrip-browser-edits-through-json.html">ADR-0012：ブラウザの編集結果をJSON経由でHTMLへ反映してMDを生成する</a><small>関連する。保存ファイルは「全タブをJSON保存」と同じ形式で、HTML への反映に使える。</small></li>
+          <li><a href="adr-0013-include-all-context-capabilities.html">ADR-0013：Contextは実行場所を問わず責務を実現する手段全体を定義する</a><small>関連する。デスクトップ版を業務分析コンテキストの実現手段に加える。</small></li>
+          <li><a href="../../electron/README.md">electron/README.md</a><small>起動方法・ページの追加方法。</small></li>
+          <li><a href="https://github.com/mikunup/puzzles/issues/17">Issue #17：business_flow.html をElectronで起動できるようにする</a><small>この決定のきっかけ。</small></li>
+        </ul>
+      </section>
+
+      <section id="history" aria-labelledby="history-title">
+        <div class="section-heading"><span class="section-number">08 /</span><h2 id="history-title">変更履歴</h2></div>
+        <div class="table-wrap" role="region" aria-label="変更履歴" tabindex="0"><table>
+          <thead><tr><th scope="col">日付</th><th scope="col">ステータス</th><th scope="col">内容</th><th scope="col">記入者</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">2026.12.06</th><td><span class="status status-proposed">提案中</span></td><td>初版を作成</td><td>Claude Code</td></tr>
+          </tbody>
+        </table></div>
+      </section>
+      <footer><span>DECISION RECORD / ADR-0015 Claude Code</span><a class="back-to-top" href="#top">ページの先頭へ ↑</a></footer>
+    </main>
+  </div>
+</body>
+</html>

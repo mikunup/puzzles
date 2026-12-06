@@ -386,7 +386,7 @@ body[data-layout] .work-tabsbar > .work-tabs { flex:0 1 auto; }
   <main>
     <section class="editor" id="editor" aria-label="業務フロー図の編集">
       <div class="tabsbar work-tabsbar"><div id="tabs" class="tabs work-tabs" role="tablist" aria-label="業務フロー図"></div><button type="button" class="work-tab-add" id="add-tab" aria-label="タブを追加" title="タブを追加">＋</button></div>
-      <div class="workspace-head"><label class="workspace-title" for="title"><span>業務名：</span><input id="title" type="text" placeholder="業務名タイトル" aria-label="業務名"></label><span id="mode-state" class="note" role="status">通常モード</span><button class="btn panel-toggle" id="panel-toggle" aria-expanded="true" aria-controls="inspector" title="オブジェクトを閉じる">☰ オブジェクト</button><button class="icon-button" id="focus-toggle" aria-label="選択作業に集中" title="選択作業に集中（o）" aria-pressed="false">◎</button><button class="icon-button" id="fullscreen" aria-label="全画面表示" title="全画面表示（f）" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path id="fullscreen-icon" d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/></svg></button></div>
+      <div class="workspace-head"><label class="workspace-title" for="title"><span>業務名：</span><input id="title" type="text" placeholder="業務名タイトル" aria-label="業務名"></label><span id="mode-state" class="note" role="status">通常モード</span><span id="file-state" class="note" hidden></span><button class="btn panel-toggle" id="panel-toggle" aria-expanded="true" aria-controls="inspector" title="オブジェクトを閉じる">☰ オブジェクト</button><button class="icon-button" id="focus-toggle" aria-label="選択作業に集中" title="選択作業に集中（o）" aria-pressed="false">◎</button><button class="icon-button" id="fullscreen" aria-label="全画面表示" title="全画面表示（f）" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path id="fullscreen-icon" d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/></svg></button></div>
       <h2 class="print-title" id="print-title"></h2>
       <div id="focus-bar" class="focus-bar" hidden><span id="focus-label"></span><button class="btn" id="exit-focus">集中を解除</button></div>
       <div class="canvas-layout">
@@ -443,7 +443,7 @@ body[data-layout] .work-tabsbar > .work-tabs { flex:0 1 auto; }
     <div class="toolbar file-actions"><button class="btn" id="import-btn">JSON読み込み</button><button class="btn" id="export-btn">このタブをJSON保存</button><button class="btn" id="export-all">全タブをJSON保存</button><button class="btn" id="export-md">Markdown保存</button><button class="btn" id="export-html">HTML保存</button><button class="btn" id="print-btn">印刷・PDF</button><input type="file" id="file" accept=".json,application/json" hidden></div>
   </main>
 
-  <footer><span>業務フロー図 ／ 情報の地図</span><span>ブラウザ内に自動保存されます。別の端末へ移す場合はJSONを保存してください。</span></footer>
+  <footer><span>業務フロー図 ／ 情報の地図</span><span id="storage-note">ブラウザ内に自動保存されます。別の端末へ移す場合はJSONを保存してください。</span></footer>
   <div id="toast" role="status" aria-live="polite"></div>
 
   <datalist id="label-list"></datalist>
@@ -452,6 +452,8 @@ body[data-layout] .work-tabsbar > .work-tabs { flex:0 1 auto; }
     // ===== 設定 =====
     const STORAGE_KEY = "bizseq.data";
     const WORKSPACE_KEY="bizseq.workspace.v1",WORKSPACE_FORMAT="puzzles.business-sequence.workspace";
+    // Electron版（electron/）だけにある保存ファイル（datas/business_flow.json）の読み書き。ブラウザ版では null
+    const fileStore=globalThis.puzzlesFile||null;let fileLoadError="";
     const STYLE_KEY = "bizseq.newStyle";
     // 作業名の候補
     const LABELS = ["作成", "登録", "閲覧", "確認", "確定", "更新", "振分", "承認", "入力", "照合", "送付", "保管"];
@@ -833,6 +835,8 @@ body[data-layout] .work-tabsbar > .work-tabs { flex:0 1 auto; }
       return {format:WORKSPACE_FORMAT,version:1,panelOpen:raw.panelOpen!==false,appliedPresets:Array.isArray(raw.appliedPresets)?[...new Set(raw.appliedPresets.filter(x=>typeof x==="string"))]:[],tabs,active:tabs.some(t=>t.id===raw.active)?raw.active:tabs[0].id};
     }
     function loadWorkspace(){
+      // Electron版は保存ファイルを優先し、ファイルがない・読めないときはlocalStorage（バックアップ）から読み込む
+      if(fileStore){try{const raw=fileStore.load();if(raw)return normalizeWorkspace(JSON.parse(raw));}catch{fileLoadError=`${fileStore.label} を読み込めませんでした。ブラウザ内のバックアップから開きました。編集するとファイルを上書きします。`;}}
       try{const raw=localStorage.getItem(WORKSPACE_KEY);if(raw)return normalizeWorkspace(JSON.parse(raw));}catch{}
       const tab={id:uid(),data:load()};return {format:WORKSPACE_FORMAT,version:1,panelOpen:true,tabs:[tab],active:tab.id};
     }
@@ -847,10 +851,18 @@ body[data-layout] .work-tabsbar > .work-tabs { flex:0 1 auto; }
     }
     function ensureRequestedInvoiceTab(target){return ensureFlowTab(target,REQUESTED_INVOICE_TAB,REQUESTED_INVOICE_FLOW);}
     function ensureRequestedInvoiceInformationTab(target){return ensureFlowTab(target,REQUESTED_INVOICE_INFORMATION_TAB,invoiceInformationFlow());}
-    function persistWorkspace(){
+    function persistWorkspace(toFile=true){
       const tab=workspace.tabs.find(t=>t.id===workspace.active);if(tab)tab.data=data;
-      try{localStorage.setItem(WORKSPACE_KEY,JSON.stringify(workspace));}catch{toast("保存できません。全タブをJSON保存してください。");}
+      let stored=true;try{localStorage.setItem(WORKSPACE_KEY,JSON.stringify(workspace));}catch{stored=false;}
+      if(fileStore){if(toFile)saveFile();return;}
+      if(!stored)toast("保存できません。全タブをJSON保存してください。");
     }
+    // Electron版：「全タブをJSON保存」と同じ形式で保存ファイルに書く
+    function saveFile(){
+      const fail=message=>{setFileState("ファイルに保存できません："+message);toast("ファイルに保存できません："+message);};
+      fileStore.save(JSON.stringify(workspaceData())).then(r=>{if(r===true)setFileState(fileStore.label+" に保存済み");else fail(r);},err=>fail(String(err?.message||err)));
+    }
+    function setFileState(text){const el=document.getElementById("file-state");el.textContent=text;el.hidden=false;}
     function save() {
       const next=JSON.stringify(data);
       if(next!==savedSnapshot){past.push(savedSnapshot);if(past.length>80)past.shift();future=[];savedSnapshot=next;}
@@ -1429,7 +1441,8 @@ body[data-layout] .work-tabsbar > .work-tabs { flex:0 1 auto; }
       toast("行・列の意味を含めて書き出しました");
     }
     document.getElementById("export-btn").addEventListener("click",()=>downloadExport("json",JSON.stringify(exportData(),null,2),"application/json"));
-    function exportWorkspace(){save();return {...workspace,tabs:workspace.tabs.map(tab=>({id:tab.id,data:exportData(tab.data)}))};}
+    function workspaceData(){return {...workspace,tabs:workspace.tabs.map(tab=>({id:tab.id,data:exportData(tab.data)}))};}
+    function exportWorkspace(){save();return workspaceData();}
     document.getElementById("export-all").addEventListener("click",()=>downloadExport("all-tabs.json",JSON.stringify(exportWorkspace(),null,2),"application/json"));
     document.getElementById("export-md").addEventListener("click",()=>downloadExport("md",exportMarkdown(),"text/markdown;charset=utf-8"));
     document.getElementById("export-html").addEventListener("click",()=>downloadExport("html",exportHtml(),"text/html;charset=utf-8"));
@@ -1519,7 +1532,13 @@ body[data-layout] .work-tabsbar > .work-tabs { flex:0 1 auto; }
     syncHistory();syncStyle();renderTabs();
     renderBoard();
     renderInspector();
-    if(requestedInvoiceAdded||requestedInvoiceInformationAdded)persistWorkspace();
+    if(fileStore){
+      document.getElementById("storage-note").textContent=`${fileStore.label} に自動保存されます（ブラウザ内にもバックアップします）。`;
+      setFileState(fileLoadError?"ファイルを読み込めませんでした":fileStore.label+" に自動保存");
+      if(fileLoadError)toast(fileLoadError);
+    }
+    // 読み込めなかった保存ファイルは、利用者が編集するまで上書きしない
+    if(requestedInvoiceAdded||requestedInvoiceInformationAdded)persistWorkspace(!fileLoadError);
   </script>
 </body>
 </html>

@@ -39,7 +39,7 @@ MDは直接編集せず、HTML内の初期データを変更して再生成し�
 | HTML | 用途 | 使い方・機能 |
 | --- | --- | --- |
 | <a href="business_definition_sheet.html" target="_blank" rel="noopener noreferrer">業務定義シート ↗</a><br><code>business_definition_sheet.html</code> | 業務の目的・担当・入力情報・作業内容・成果物を整理し、業務ごとの定義シートを作成します。 | シートの追加・入力、ブラウザ内保存、JSON読み込み／書き出し、印刷・PDF。 |
-| <a href="business_flow.html" target="_blank" rel="noopener noreferrer">業務フロー図 ↗</a><br><code>business_flow.html</code> | 情報項目／ステータスと、みるもの（担当・外部）のマトリクスに作業・帳票を置き、矢印でつないで業務の流れを整理します。 | 未配置オブジェクト（作業・帳票）の一括追加、同じIDでの配置・配置解除、別IDへの複製、複数タブで図を編集、Vimキー操作、全画面・集中表示、元に戻す／やり直す、ブラウザ内保存、JSON読み込み、全タブJSON保存・復元、JSON／Markdown／HTML書き出し（行・列の意味を含む）、印刷・PDF。 |
+| <a href="business_flow.html" target="_blank" rel="noopener noreferrer">業務フロー図 ↗</a><br><code>business_flow.html</code> | 情報項目／ステータスと、みるもの（担当・外部）のマトリクスに作業・帳票を置き、矢印でつないで業務の流れを整理します。 | 未配置オブジェクト（作業・帳票）の一括追加、同じIDでの配置・配置解除、別IDへの複製、複数タブで図を編集、Vimキー操作、全画面・集中表示、元に戻す／やり直す、ブラウザ内保存、JSON読み込み、全タブJSON保存・復元、JSON／Markdown／HTML書き出し（行・列の意味を含む）、印刷・PDF。デスクトップ版（`electron/` で `npm run flow`）では `electron/datas/business_flow.json` に自動保存します。 |
 | <a href="object_model.html" target="_blank" rel="noopener noreferrer">オブジェクト整理 ↗</a><br><code>object_model.html</code> | オブジェクトの名前・プロパティ・操作を整理し、シングルとコレクションの表示項目・操作を設計します。 | 複数タブ、Vimキー操作、全画面・集中表示、オブジェクト・コレクションの編集、参照関係図・マトリクス・関係一覧、ブラウザ内保存、JSON読み込み／書き出し・全タブ保存。 |
 | <a href="data_transition.html" target="_blank" rel="noopener noreferrer">データ遷移 ↗</a><br><code>data_transition.html</code> | 入力となるテーブルのデータが、操作・処理ごとにどう変わるかを順に整理します。データ遷移 › INPUT_1・INPUT_2… › STEP 01・02… の階層で、始まりのデータごとに流れを分けて書けます。 | 複数タブ、全INPUTの一覧とINPUT単位の開閉（すべて開く／閉じる）、INPUTの追加・並べ替え・削除と階層の見取り図、Vimキー操作、全画面・集中表示（INPUT・STEP単位）、補助パネル開閉、元に戻す／やり直す、入力テーブル（複数可）の列・行の編集、操作・処理と条件・操作で入れるデータ（表）・どう変わったか（変化後のデータのタイトル）の記録、入力データのタイトル（どんなデータか）、STEPごとの結果（成功／バリデーションエラー）とエラー内容（項目・エラーメッセージ・ルール）、エラー時はデータを変えずに次の段階へ引き継ぎ、段階ごとのセル変更・行／列の追加・削除、前の段階との差分の色分け（前の値を取り消し線で表示）、INPUTの修正を後の段階へ反映、ブラウザ内保存、JSON読み込み／全タブ保存、Markdown書き出し、印刷・PDF。 |
 
@@ -112,6 +112,7 @@ node bases/sync_styles.mjs
 - **テストの記録**：画面単体テストケースは、画面内で実施結果とメモを入力できます。
 - **ブラウザ内の保存**：データは端末間で自動共有されず、HTMLファイル自体にも書き戻されません。別のブラウザや保存場所では同じ記録を参照できない場合があります。
 - **書き出し**：JSON機能があるページでは、データの受け渡しや控えに書き出しを使います。読み込み機能の有無は各ページのボタンを確認してください。
+- **デスクトップ版**：[electron/](electron/README.md) のデスクトップ版（Electron）では、アウトライン（`npm start`）と業務フロー図（`npm run flow`）を開き、編集内容を `electron/datas/` のJSONファイル（Git管理外）にも自動保存します。保存ファイルは「全タブをJSON保存」と同じ形式で、ブラウザ版の読み込みで開けます。ページの切り替えはメニュー「表示」から行います。
 
 ## 業務タスクの完了予定（カレンダー）
 

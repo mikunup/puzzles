@@ -7,7 +7,7 @@
 ## 一覧
 
 <!-- adr:index:start -->
-全 14 件　（提案中 0　承認 12　却下 0　廃止 0　置換 2）
+全 15 件　（提案中 1　承認 12　却下 0　廃止 0　置換 2）
 
 | 番号 | タイトル | ステータス | 決定日 | 対象範囲 | HTML |
 | --- | --- | --- | --- | --- | --- |
@@ -25,6 +25,7 @@
 | ADR-0012 | [ブラウザの編集結果をJSON経由でHTMLへ反映してMDを生成する](adr-0012-roundtrip-browser-edits-through-json.md) | 承認 | 2026.11.15 | 業務フロー・オブジェクトモデルの資料更新、AGENTS.md、README、Context、Spec | [開く](html/adr-0012-roundtrip-browser-edits-through-json.html) |
 | ADR-0013 | [Contextは実行場所を問わず責務を実現する手段全体を定義する](adr-0013-include-all-context-capabilities.md) | 承認 | 2026.11.15 | AGENTS.mdのContext定義ルール・context/配下の定義書 | [開く](html/adr-0013-include-all-context-capabilities.html) |
 | ADR-0014 | [複数のIssueをFableの振り分け担当とOpusの実行担当で並列に処理する](adr-0014-parallelize-issues-with-subagents.md) | 承認 | 2026.12.05 | `.claude/agents/dispatcher.md`・`.claude/agents/taskworker.md`・`.claude/skills/run-issues/`・IssueからPRまでの進め方 | [開く](html/adr-0014-parallelize-issues-with-subagents.html) |
+| ADR-0015 | [Electron版はページの対応表で複数のHTMLを開き、ページごとのJSONファイルに保存する](adr-0015-open-pages-in-electron-by-page-table.md) | 提案中 | 2026.12.06 | `electron/main.js`・`electron/preload.js`・`electron/package.json`、Electron版に対応するHTML（`outline.html`・`business_flow.html`、今後追加するページ） | [開く](html/adr-0015-open-pages-in-electron-by-page-table.html) |
 <!-- adr:index:end -->
 
 上の一覧と各ADRのHTMLは `adr/build_index.mjs` が生成します。マーカー（`adr:index:start`〜`adr:index:end`）の間と、`html/` 配下のHTMLは手で編集しないでください。

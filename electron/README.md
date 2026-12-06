@@ -1,37 +1,70 @@
-# outline（Electron 版）
+# puzzles デスクトップ版（Electron）
 
-リポジトリ直下の [outline.html](../outline.html) を、Electron のデスクトップアプリとして起動するためのフォルダです。
-`main.js` から `../outline.html` を読み込み、編集内容を `datas/outline.json` に都度保存します。
+リポジトリ直下の HTML を、Electron のデスクトップアプリとして起動するためのフォルダです。
+現在は次のページに対応し、編集内容をページごとの保存ファイル（`datas/`）に都度保存します（[ADR-0015](../adr/adr-0015-open-pages-in-electron-by-page-table.md)）。
+
+| ページ名 | HTML | 保存ファイル | メニュー「表示」のキー |
+| --- | --- | --- | --- |
+| `outline` | [outline.html](../outline.html)（アウトライン） | `datas/outline.json` | Cmd/Ctrl + Shift + H |
+| `business_flow` | [business_flow.html](../business_flow.html)（業務フロー図） | `datas/business_flow.json` | Cmd/Ctrl + Shift + B |
 
 ## 起動方法
 
 ```sh
 cd electron
 npm install
-npm start
+npm start          # アウトラインを開く
+npm run flow       # 業務フロー図を開く
 ```
+
+ほかのページから開くときは `npm start -- --page=<ページ名>` を使います（例：`npm start -- --page=business_flow`）。
+起動後は、メニュー「表示」から各ページへ切り替えられます。
 
 ## ファイル構成
 
 | ファイル | 内容 |
 | --- | --- |
-| `package.json` | Electron の依存関係と `npm start` スクリプト |
-| `main.js` | ウィンドウ作成・メニュー・リンクの扱い・JSON ファイルの読み書き |
-| `preload.js` | outline.html から JSON ファイルを読み書きし、「今日のタスク」を実行するための橋渡し |
+| `package.json` | Electron の依存関係と `npm start`・`npm run flow` スクリプト |
+| `main.js` | ページの対応表（`PAGES`）・ウィンドウ作成・メニュー・リンクの扱い・JSON ファイルの読み書き |
+| `preload.js` | 表示中のページから保存ファイルを読み書きし、「今日のタスク」を実行するための橋渡し |
 | `.claude/commands/today.md` | Claude Code の `/today` コマンド（今日のタスクの提案） |
 | `scripts/outline_tree.mjs` | `datas/outline.json` の未完了タスクを階層とidつきで出力する（`/today` が使う。読むだけ） |
 | `datas/outline.json` | アウトラインの保存データ（初回の編集時に自動作成。Git 管理外） |
+| `datas/business_flow.json` | 業務フロー図の保存データ（初回の起動・編集時に自動作成。Git 管理外） |
+
+## ページの追加
+
+`main.js` の `PAGES` に1行足します。メニュー「表示」にも自動で並びます。
+
+```js
+const PAGES = {
+  outline: { label: 'アウトライン', file: 'outline.html', data: 'outline.json', accelerator: 'CmdOrCtrl+Shift+H' },
+  // ページ名: { label: メニューの表示名, file: リポジトリ直下の HTML, data: datas/ の保存ファイル, accelerator: キー（省略可） }
+};
+```
+
+- `data` を書いたページだけに、`preload.js` が `globalThis.puzzlesFile`（`label`・`load()`・`save(json)`）を公開します。HTML 側は `puzzlesFile` があるときだけファイルに保存し、ないとき（ブラウザ版・表にないページ）はこれまでどおり localStorage にだけ保存します。
+- 保存先は、表示中のページに対応するファイルに限ります。メインプロセスが送り元のページを確かめるため、ページを切り替えた直後に前のページから届いた保存で、別のページのファイルを上書きしません。
+- 起動時に開くページを増やすときは、`package.json` の `scripts` に `electron . --page=<ページ名>` を追加します。
 
 ## アプリの動作
 
-- **データの保存**：編集するたびに `electron/datas/outline.json` へ自動保存します。形式は「全タブをJSON保存」と同じなので、ブラウザ版の「読み込み」でそのまま開けます。
+- **データの保存**：編集するたびに、ページに対応する `electron/datas/*.json` へ自動保存します。形式は「全タブをJSON保存」と同じなので、ブラウザ版の読み込み（アウトラインは「読み込み」、業務フロー図は「JSON読み込み」）でそのまま開けます。
   - 一時ファイルに書いてから置き換えるため、保存中にアプリが終了してもファイルは壊れません。
-  - 起動時は `datas/outline.json` を読み込みます。ファイルがないときは、アプリ内の localStorage（バックアップとして並行して保存）から読み込みます。
-  - ブラウザ版の outline.html は、これまでどおりブラウザ内（localStorage）にだけ保存します。
-- **ファイル書き出し**：「全タブをJSON保存」「Markdown保存」を押すと、保存ダイアログが開きます。
-- **リンク**：README.html などリポジトリ内の HTML はアプリ内で開き、外部リンクは既定のブラウザで開きます。
+  - 起動時は保存ファイルを読み込みます。ファイルがないときは、アプリ内の localStorage（バックアップとして並行して保存）から読み込みます。
+  - ブラウザ版の outline.html・business_flow.html は、これまでどおりブラウザ内（localStorage）にだけ保存します。
+  - アプリ内の localStorage は、以前の版（`package.json` の `name` が `puzzles-outline`）と同じフォルダを使い続けます。
+- **ファイル書き出し**：アウトラインの「全タブをJSON保存」「Markdown保存」、業務フロー図の「このタブをJSON保存」「全タブをJSON保存」「Markdown保存」「HTML保存」を押すと、保存ダイアログが開きます。業務フロー図の「印刷・PDF」は印刷ダイアログを開きます。
+- **リンク**：README.html・「資料一覧へ」などリポジトリ内の HTML はアプリ内で開き、外部リンクは既定のブラウザで開きます。
 
-## 今日のタスク（Electron 版のみ）
+## 業務フロー図（Electron 版）
+
+- **保存状態**：業務名の右に、`datas/business_flow.json に保存済み` などの保存状態を表示します。保存できないときは「ファイルに保存できません：理由」を表示し、画面下にも通知します。フッターの説明も保存先に合わせて変わります。
+- **保存ファイルが読めないとき**：`datas/business_flow.json` が壊れているなどで読み込めないときは、localStorage のバックアップから開き、「ファイルを読み込めませんでした」と表示します。ファイルは、利用者が編集するまで上書きしません。
+- **業務分析の更新フローは変わりません**：`business_flow.md` は、これまでどおり `business_flow.html` 内の初期データから `node build_model_markdown.mjs` で生成します。`datas/business_flow.json` を直接 MD にする仕組みはありません。資料へ反映するときは、保存ファイル（または「全タブをJSON保存」で書き出した JSON）の内容を HTML の初期データへ反映してから MD を生成します（ADR-0010・ADR-0012）。
+- オブジェクトモデル（`object_model.html`）は、まだ対応表に入っていません。README.html のリンクからアプリ内で開けますが、ファイルには保存せず、アプリ内の localStorage にだけ保存します。
+
+## アウトライン：今日のタスク（Electron 版のみ）
 
 画面上部のカレンダーアイコンからダイアログを開き、「実行」を押すと、Claude Code に未完了タスクから今日の作業を提案させます。提案した項目には **✦**（AIフォーカス）が付き、上位の階層が自動で展開されます。
 
@@ -46,7 +79,7 @@ npm start
 - **✦ を外す**：行の ✦ をクリックすると、その項目のマークだけ外れます（u で元に戻せます）。
 - ブラウザ版の outline.html には `claude` を実行する仕組みがないため、カレンダーアイコンは表示しません。
 
-## アーカイブと今日のふりかえり（ブラウザ版・Electron 版）
+## アウトライン：アーカイブと今日のふりかえり（ブラウザ版・Electron 版）
 
 - **アーカイブ（Shift+a）**：選択した完了項目を「アーカイブ」タブ（初回に自動作成）の日付見出し（例：`2026-11-12（木）`）の下へ、元の親の階層ごと移します。
   - 子がある項目は子孫がすべて ✓、子がない項目は自分が ✓ のときに移せます。未完了の子がある項目は移さず、メッセージを表示します。
@@ -59,7 +92,7 @@ npm start
   - **✦ AI提案の残り**：✦ が付いていて未完了の項目。
   - 「✓ N 件をアーカイブして一日を終える」で、やりきったことの項目をまとめてアーカイブします。
 
-## 保存データの項目
+## アウトライン：保存データの項目
 
 「今日のタスク」とアーカイブのため、保存データ（`datas/outline.json`・localStorage・JSON書き出し）に次の項目を追加しました。どちらも `true` のときだけ保存するため、以前のデータはそのまま読み込めます。
 
@@ -70,11 +103,12 @@ npm start
 
 ## ショートカット
 
-outline.html では Ctrl+R を「やり直す」に使うため、Electron 標準メニューのリロード（Ctrl/Cmd+R）は外しています。
+outline.html・business_flow.html では Ctrl+R を「やり直す」に使うため、Electron 標準メニューのリロード（Ctrl/Cmd+R）は外しています。ページ内のキー操作（業務フロー図の f：全画面、u／Ctrl+R：元に戻す／やり直す など）は、ブラウザ版と同じです。
 
 | 操作 | キー |
 | --- | --- |
-| アウトラインへ戻る | Cmd/Ctrl + Shift + H |
+| アウトラインを開く | Cmd/Ctrl + Shift + H |
+| 業務フロー図を開く | Cmd/Ctrl + Shift + B |
 | 再読み込み | F5 |
 | 開発者ツール | Alt + Cmd + I（macOS）／ Ctrl + Shift + I（Windows・Linux） |
 | ウィンドウの全画面 | Ctrl + Cmd + F（macOS）／ F11（Windows・Linux） |
