@@ -10,7 +10,7 @@ ADR / puzzles・AIによる開発の進め方
 | 決定日 | 2026.12.06 |
 | 決定者 | mikunup（リポジトリ管理者） |
 | 関係者 | Claude Code（作成） |
-| 対象範囲 | `.claude/skills/run-issues/`・`.claude/skills/ask-issue/`・`.claude/agents/dispatcher.md`・`.claude/agents/taskworker.md`・`aiworker.md`・`aiworker.html` |
+| 対象範囲 | `.claude/skills/run-issues/`・`.claude/skills/ask-issue/`・`.claude/agents/dispatcher.md`・`.claude/agents/taskworker.md`・`try_issue.mjs`・`aiworker.md`・`aiworker.html` |
 
 <details>
 <summary>ステータスの意味</summary>
@@ -120,6 +120,7 @@ dispatcherは振り分けとtaskworkerへの依頼文の作成までを行い、
 - 担当のtaskworkerが動いている（完了通知が届いていない）間は、そのIssueへの依頼を送らず、別のtaskworkerも起動しない。
 - 担当に送れないときは、`mode: continue` で新しいtaskworkerを1人起動する。前回のworktreeは、ロックされておらず、未コミットの変更がなく、手元のブランチがリモートに含まれるときだけ外す。外せなければ止まって報告する。
 - メインの会話は、自分で調べたり直したりせず、依頼をそのまま担当に渡す。
+- 利用者の動作確認には、`node try_issue.mjs <Issue番号>` で、Issueのブランチの先端をメインの作業ツリーにdetached HEADで取り出す。ブランチはtaskworkerのworktreeでチェックアウト中なので、`git switch` では取り出せないためである。ブランチ自体は切り替えないので、追加の依頼で作業中のtaskworkerとも衝突しない。`--back` で取り出す前の場所に戻る。スクリプトはメインの作業ツリーでだけ動き、変更しているファイルがあれば切り替えない。
 
 ## 05. 結果・影響
 
@@ -128,12 +129,14 @@ dispatcherは振り分けとtaskworkerへの依頼文の作成までを行い、
 - PRのレビューで気づいた修正や、止まったIssueへの回答を、Issueを渡し直さずに担当へ頼める。
 - 担当は最初の作業の文脈を持っているので、答えや修正が早く、ずれにくい。
 - taskworkerの報告がメインの会話に直接返るので、報告の中継が1段減る。
+- PRを見るだけでなく、メインの作業ツリーで実際に動かして確かめてから、追加の依頼を出せる。
 
 ### 受け入れる不利益
 
 - taskworkerの起動と報告のまとめが、メインの会話のモデルに任される。Skillで手順を固定しても、ADR-0014 の構成より会話ごとのぶれが起きやすい。
 - セッションをまたぐと、担当の文脈は失われる。引き継いだtaskworkerは、Issue・PR・差分から読み直す。
 - 前回のworktreeが外せない場合（ロック・未コミットの変更など）は、利用者が片付けるまで続きを頼めない。
+- 動作確認で取り出している間、メインの作業ツリーはdetached HEADになる。そのまま自分の作業を始めると、コミットがブランチに残らないので、`--back` で戻ってから作業する。`try_issue.mjs` を含まない古いブランチを取り出すと、`--back` が使えず、表示された `git switch` のコマンドで戻る。
 
 ### その他の影響
 
@@ -167,6 +170,7 @@ dispatcherは振り分けとtaskworkerへの依頼文の作成までを行い、
 | 日付 | ステータス | 内容 | 記入者 |
 | --- | --- | --- | --- |
 | 2026.12.06 | 提案中 | 初版を作成 | Claude Code |
+| 2026.12.06 | 提案中 | 動作確認のための取り出し（`try_issue.mjs`、detached HEAD）を追加 | Claude Code |
 
 ---
 

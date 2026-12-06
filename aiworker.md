@@ -27,6 +27,15 @@ PRを見て直してほしいところや聞きたいことがあれば、同じ
 
 `/ask-issue` を使わずに「#12の〜を直して」と頼んでも、同じように担当へ送られます。詳しくは「[実行後の質問・追加依頼](#実行後の質問追加依頼)」を見てください。
 
+実際に動かして確かめたいときは、Issueのブランチをメインの作業ツリーに取り出します。確かめ終わったら元に戻します。
+
+```text
+node try_issue.mjs 12      # #12 のブランチの先端を取り出す（detached HEAD）
+node try_issue.mjs --back  # 取り出す前の場所に戻る
+```
+
+詳しくは「[動作確認：ブランチを取り出す](#動作確認ブランチを取り出す)」を見てください。
+
 ## 全体の流れ
 
 ```mermaid
@@ -197,6 +206,44 @@ flowchart LR
 - **送れる範囲**：開いているPR（またはPRを作る前のブランチ）だけです。マージ・クローズしたPRへの追加の対応は、新しいIssueにします。
 - `/ask-issue` を使わずに「#12の〜を直して」と頼んでも、同じ手順で担当へ送られます。
 
+## 動作確認：ブランチを取り出す
+
+PRの差分を読むだけでなく、ブラウザでHTMLを開く、Electron版を起動するなど、実際に動かして確かめたいときは、`try_issue.mjs` でIssueのブランチをメインの作業ツリーに取り出します。
+
+```text
+node try_issue.mjs 12        # #12 のブランチの先端を取り出す（detached HEAD）
+node try_issue.mjs --status  # 取り出し中のIssueと戻り先を表示する
+node try_issue.mjs --back    # 取り出す前の場所（ブランチまたはコミット）に戻る
+```
+
+同じ会話のClaude Codeに「#12を動作確認したい」「戻して」と頼んでも、同じコマンドを実行します。メインの作業ツリーが切り替わるので、AIは頼まれたときだけ実行します。
+
+### detached HEADで取り出す理由
+
+```text
+puzzles/.git
+ ├─ メインの作業ツリー   ← HEAD を #12 の先端のコミットに置く（detached HEAD）。ブランチは使わない
+ └─ worktree A          ← ブランチ issue-12-xxx をチェックアウト中（taskworker #12）
+```
+
+- Issueのブランチは、taskworkerのworktreeでチェックアウトされています。gitは同じブランチを2つの作業ツリーでチェックアウトできないので、メインの作業ツリーで `git switch issue-12-xxx` を実行すると失敗します。
+- detached HEADは、ブランチを使わずにコミットを直接取り出す状態です。ブランチを奪わないので、taskworkerは同じブランチで追加の依頼の作業を続けられます。
+
+### スクリプトがすること
+
+| 操作 | 内容 |
+| --- | --- |
+| 取り出す（`node try_issue.mjs 12`） | `git fetch origin` のあと、`issue-12-*` のブランチの先端を取り出す。手元のブランチとリモートのうち新しいほうを使う。取り出す前の場所を `.git/try_issue.json` に記録する |
+| 別のIssueに切り替える（`node try_issue.mjs 13`） | 取り出し中でも、そのまま切り替える。戻り先は最初の場所のまま |
+| 最新にする（同じIssue番号でもう一度） | 追加の依頼でブランチが更新されたら、もう一度実行すると最新のコミットになる |
+| 戻る（`--back`） | 記録した場所に戻り、記録を消す |
+| fetchしない（`--no-fetch`） | 手元にある内容だけで取り出す |
+
+- メインの作業ツリーでだけ動きます。taskworkerのworktreeでは、作業中のブランチを外さないように止まります。
+- 変更しているファイルがあると、取り出し・戻りをしません（未追跡のファイルは対象外）。コミットするか元に戻してから実行します。
+- 取り出している間に自分の作業を始めないでください。detached HEADでコミットすると、どのブランチにも残りません。`--back` で戻ってから作業します。
+- `try_issue.mjs` を含まない古いブランチを取り出すと、`--back` が使えません。取り出したときに表示される `git switch <元のブランチ>` で戻ります。
+
 ## worktreeとブランチの片付け
 
 PRをマージ・クローズしても、手元のworktreeとブランチは消えません。マージやクローズはGitHub上の操作で、手元の `.git` には何も起きないためです。
@@ -246,6 +293,9 @@ node cleanup_worktrees.mjs           # 対象を削除する
 | `/ask-issue` で「作業中なので、完了してから送ります」と表示された | 担当のtaskworkerが前の作業を終えるまで待ちます。終わると自動で送られます |
 | 引き継ぎで「前回のworktreeを外せない」と表示された | 表示された理由（ロック・未コミットの変更・プッシュしていないコミット）を確かめます。前回の作業が動いていなければ、変更をコミット・プッシュするか片付けてから、もう一度頼みます |
 | 追加の依頼で「プッシュが拒否された」と表示された | ほかの場所から同じブランチにプッシュされています。どちらの変更を残すかを決めてから、もう一度頼みます |
+| `git switch issue-12-xxx` が「already used by worktree」で失敗する | ブランチはtaskworkerのworktreeでチェックアウト中です。`node try_issue.mjs 12` でdetached HEADとして取り出します |
+| `try_issue.mjs` が「変更しているファイルがある」と止まる | 表示されたファイルをコミットするか元に戻してから、もう一度実行します |
+| 取り出したあとに `node try_issue.mjs --back` が見つからない | 取り出したブランチに `try_issue.mjs` がありません。取り出したときに表示された `git switch <元のブランチ>` で戻ります |
 
 ## 注意
 
@@ -260,6 +310,7 @@ node cleanup_worktrees.mjs           # 対象を削除する
 - [AGENTS.md](AGENTS.md) — dispatcherとtaskworkerが従うリポジトリのルール
 - [.claude/skills/run-issues/SKILL.md](.claude/skills/run-issues/SKILL.md)
 - [.claude/skills/ask-issue/SKILL.md](.claude/skills/ask-issue/SKILL.md)
+- [try_issue.mjs](try_issue.mjs) — Issueのブランチを動作確認のために取り出す
 - [.claude/agents/dispatcher.md](.claude/agents/dispatcher.md)
 - [.claude/agents/taskworker.md](.claude/agents/taskworker.md)
 - [cleanup_worktrees.mjs](cleanup_worktrees.mjs) — マージ・クローズ後のworktreeとブランチの片付け
