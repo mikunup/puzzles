@@ -34,6 +34,7 @@ Contextの対象と機能一覧はブラウザ機能に限定しません。そ�
 - **共通CSSの範囲は直接編集しない**：各HTMLの `<!-- bases:styles:start -->`〜`<!-- bases:styles:end -->` の中は同期で上書きされます。ページ固有のCSSは範囲外の `<style>` に書き、共通の変更は `bases/base.css` に書きます。HTMLを変更した作業の最後に `node bases/sync_styles.mjs --check` を実行し、「すべてのHTMLに反映済みです。」になることを確認します（ADR-0004）。
 - **ADRのHTMLと一覧の生成**：`node adr/build_index.mjs`（確認だけなら `--check`）。
 - **worktreeの片付け**：`node cleanup_worktrees.mjs` で、PRがマージ済み・クローズ済みのtaskworkerのworktreeとブランチを削除します。確認だけなら `--check` です（ADR-0014・`aiworker.md`）。
+- **Issueのブランチの動作確認**：`node try_issue.mjs <Issue番号>` で、taskworkerのIssueのブランチをメインの作業ツリーにdetached HEADで取り出します。戻るときは `--back` です。メインの作業ツリーが切り替わるので、AIは利用者に頼まれたときだけ実行します（ADR-0017・`aiworker.md`）。
 
 ## デザインの基準は bases/README.md を正とする
 
