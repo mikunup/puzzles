@@ -1,12 +1,14 @@
 {
   "name": "puzzles-desktop",
   "version": "1.0.0",
-  "description": "puzzles の HTML（アウトライン・業務フロー図）を Electron デスクトップアプリとして起動する",
+  "description": "puzzles の HTML（アウトライン・業務フロー図・オブジェクトモデル）を Electron デスクトップアプリとして起動する",
   "main": "main.js",
   "private": true,
   "scripts": {
-    "start": "electron .",
-    "flow": "electron . --page=business_flow"
+    "start": "electron . --page=outline",
+    "outline": "electron . --page=outline",
+    "business_flow": "electron . --page=business_flow",
+    "object_model": "electron . --page=object_model"
   },
   "devDependencies": {
     "electron": "^33.0.0"

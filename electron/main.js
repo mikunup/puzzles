@@ -8,19 +8,22 @@ const { fileURLToPath } = require('url');
 const ROOT = path.join(__dirname, '..');
 const DATA_DIR = path.join(__dirname, 'datas');
 
-// アプリで開くページ。ページを追加するときは、この表に1行足す（メニュー「表示」にも並ぶ）
+// アプリで開くページ。ページを追加するときは、この表に1行足し、package.json の scripts に
+// "<ページ名>": "electron . --page=<ページ名>" を足す。1回の起動で開くのは1ページだけ
 //   file：リポジトリ直下の HTML
-//   data：electron/datas/ の保存ファイル。ページは globalThis.puzzlesFile で読み書きする（省略するとファイル保存なし）
-//   accelerator：メニュー「表示」から開くキー（省略可）
+//   data：electron/datas/ の保存ファイル。ページは globalThis.puzzlesFile で読み書きする
+//   userData：アプリ内の localStorage などの置き場所（appData 直下のフォルダ名）。ページごとに分ける
 const PAGES = {
-  outline: { label: 'アウトライン', file: 'outline.html', data: 'outline.json', accelerator: 'CmdOrCtrl+Shift+H' },
-  business_flow: { label: '業務フロー図', file: 'business_flow.html', data: 'business_flow.json', accelerator: 'CmdOrCtrl+Shift+B' },
+  // アウトラインは以前の版（package.json の name が puzzles-outline）のフォルダを使い続ける
+  outline: { label: 'アウトライン', file: 'outline.html', data: 'outline.json', userData: 'puzzles-outline' },
+  business_flow: { label: '業務フロー図', file: 'business_flow.html', data: 'business_flow.json', userData: 'puzzles-business_flow' },
+  object_model: { label: 'オブジェクトモデル', file: 'object_model.html', data: 'object_model.json', userData: 'puzzles-object_model' },
 };
-// 起動時に開くページ。npm start -- --page=<ページ名>（npm run flow など）で別のページから開く
+// --page を付けずに起動したとき（npm start）に開くページ
 const DEFAULT_PAGE = 'outline';
-// アプリ内の localStorage（バックアップ・今日のタスクの直前の結果）の置き場所。
-// package.json の name を puzzles-outline から変えても以前のデータを読めるよう、元のフォルダ名に固定する
-app.setPath('userData', path.join(app.getPath('appData'), 'puzzles-outline'));
+const PAGE = startPage();
+// 保存領域をページごとに分ける。localStorage（バックアップ・今日のタスクの直前の結果）もページごとのフォルダに置く
+app.setPath('userData', path.join(app.getPath('appData'), PAGES[PAGE].userData));
 const MAX_BYTES = 50 * 1024 * 1024;
 const CLAUDE_BIN = process.env.CLAUDE_BIN || 'claude';
 const TODAY_TIMEOUT_MS = 180 * 1000;
@@ -38,27 +41,26 @@ function startPage() {
   return DEFAULT_PAGE;
 }
 
-// IPC の送り元が表示しているページ名（表にないページなら null）
+// IPC の送り元が、起動したページを表示しているときだけ PAGE を返す。
+// リンクから別の HTML（README.html・ほかのページ）へ移ったときは保存ファイルを渡さず、別のページの保存領域と混ぜない
 function senderPage(e) {
   try {
-    const file = fileURLToPath(e.senderFrame.url);
-    return Object.keys(PAGES).find((name) => pagePath(name) === file) || null;
+    return fileURLToPath(e.senderFrame.url) === pagePath(PAGE) ? PAGE : null;
   } catch {
     return null;
   }
 }
 
-// 送り元が page を表示していて、そのページに保存ファイルがあるときだけパスを返す。
-// ページを切り替えた直後に前のページから届いた保存で、別のページのファイルを上書きしないため
+// 送り元が page を表示しているときだけ、そのページの保存ファイルのパスを返す
 function dataFileFor(e, page) {
-  if (typeof page !== 'string' || !Object.hasOwn(PAGES, page) || !PAGES[page].data || senderPage(e) !== page) return null;
+  if (page !== PAGE || senderPage(e) !== page) return null;
   return path.join(DATA_DIR, PAGES[page].data);
 }
 
 // 表示中のページに対応する electron/datas/ の JSON ファイルを保存・読み込みする
 ipcMain.on('puzzles-file:info', (e) => {
   const page = senderPage(e);
-  e.returnValue = page && PAGES[page].data ? { page, label: 'datas/' + PAGES[page].data } : null;
+  e.returnValue = page ? { page, label: 'datas/' + PAGES[page].data } : null;
 });
 
 ipcMain.on('puzzles-file:load', (e, page) => {
@@ -128,7 +130,7 @@ ipcMain.handle('today:run', (_e, args) => {
 
 ipcMain.handle('today:cancel', () => { const running = !!todayChild; stopToday(); return running; });
 
-function createWindow(page = startPage()) {
+function createWindow(page = PAGE) {
   const win = new BrowserWindow({
     width: 1280,
     height: 860,
@@ -154,7 +156,7 @@ function createWindow(page = startPage()) {
   });
 }
 
-// outline.html・business_flow.html は Ctrl+R を「やり直す」に使うため、既定メニューのリロード（Ctrl/Cmd+R）を外す
+// outline.html・business_flow.html・object_model.html は Ctrl+R を「やり直す」に使うため、既定メニューのリロード（Ctrl/Cmd+R）を外す
 function buildMenu() {
   const isMac = process.platform === 'darwin';
   const template = [
@@ -164,11 +166,7 @@ function buildMenu() {
     {
       label: '表示',
       submenu: [
-        ...Object.keys(PAGES).map((name) => ({
-          label: PAGES[name].label,
-          accelerator: PAGES[name].accelerator,
-          click: (_, w) => w && w.loadFile(pagePath(name)),
-        })),
+        { label: PAGES[PAGE].label + 'へ戻る', accelerator: 'CmdOrCtrl+Shift+H', click: (_, w) => w && w.loadFile(pagePath(PAGE)) },
         { type: 'separator' },
         { label: '再読み込み', accelerator: 'F5', role: 'reload' },
         { role: 'toggleDevTools', accelerator: isMac ? 'Alt+Cmd+I' : 'Ctrl+Shift+I' },
@@ -185,13 +183,25 @@ function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
-app.whenReady().then(() => {
+// 同じページは1つだけ起動する（保存ファイルと localStorage を2つのアプリで同時に書かないため）。
+// 2つ目を起動したときは、起動済みのウィンドウを前面に出して終了する。別のページは同時に起動できる
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    const win = BrowserWindow.getAllWindows()[0];
+    if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
+  });
+  app.whenReady().then(start);
+}
+
+function start() {
   buildMenu();
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
-});
+}
 
 app.on('before-quit', stopToday);
 
