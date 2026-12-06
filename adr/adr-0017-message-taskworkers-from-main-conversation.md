@@ -6,7 +6,7 @@ ADR / puzzles・AIによる開発の進め方
 
 | 項目 | 内容 |
 | --- | --- |
-| ステータス | 提案中 |
+| ステータス | 承認 |
 | 決定日 | 2026.12.06 |
 | 決定者 | mikunup（リポジトリ管理者） |
 | 関係者 | Claude Code（作成） |
@@ -172,6 +172,7 @@ dispatcherは振り分けとtaskworkerへの依頼文の作成までを行い、
 | 2026.12.06 | 提案中 | 初版を作成 | Claude Code |
 | 2026.12.06 | 提案中 | 動作確認のための取り出し（`try_issue.mjs`、detached HEAD）を追加 | Claude Code |
 | 2026.12.06 | 提案中 | 依頼の入口を `/conversation-issue` にし、`-plan` で修正せずに質問として送れるようにした | Claude Code |
+| 2026.12.06 | 承認 | 利用者が承認 | mikunup |
 
 ---
 

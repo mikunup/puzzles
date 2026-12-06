@@ -271,7 +271,7 @@ button:disabled { cursor: default; }
         <h1>ADR-0017：<span>/run-issues のtaskworkerはメインの会話から起動し、実行後の質問・依頼もメインの会話から直接送る</span></h1>
         <p class="lead"><code>/run-issues</code> のtaskworkerは、dispatcherではなくメインの会話が起動する。dispatcherは振り分けとtaskworkerへの依頼文の作成までを行う。実行後の追加の質問・対応依頼は、メインの会話から担当のtaskworkerへ直接送る（<code>/conversation-issue</code>）。担当に送れないときは、新しいtaskworkerが既存のブランチ・PRの続きとして引き継ぐ。</p>
         <dl class="metadata">
-          <div><dt>ステータス</dt><dd><span class="status status-proposed">提案中</span></dd></div>
+          <div><dt>ステータス</dt><dd><span class="status status-accepted">承認</span></dd></div>
           <div><dt>決定日</dt><dd>2026.12.06</dd></div>
           <div><dt>決定者</dt><dd>mikunup（リポジトリ管理者）</dd></div>
           <div><dt>関係者</dt><dd>Claude Code（作成）</dd></div>
@@ -377,6 +377,7 @@ button:disabled { cursor: default; }
             <tr><th scope="row">2026.12.06</th><td><span class="status status-proposed">提案中</span></td><td>初版を作成</td><td>Claude Code</td></tr>
             <tr><th scope="row">2026.12.06</th><td><span class="status status-proposed">提案中</span></td><td>動作確認のための取り出し（<code>try_issue.mjs</code>、detached HEAD）を追加</td><td>Claude Code</td></tr>
             <tr><th scope="row">2026.12.06</th><td><span class="status status-proposed">提案中</span></td><td>依頼の入口を <code>/conversation-issue</code> にし、<code>-plan</code> で修正せずに質問として送れるようにした</td><td>Claude Code</td></tr>
+            <tr><th scope="row">2026.12.06</th><td><span class="status status-accepted">承認</span></td><td>利用者が承認</td><td>mikunup</td></tr>
           </tbody>
         </table></div>
       </section>
