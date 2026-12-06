@@ -412,7 +412,7 @@ body[data-layout] .work-tabsbar > .work-tabs { flex:0 1 auto; }
       <div class="tabsbar work-tabsbar"><div class="tabs work-tabs" id="tabs" role="tablist" aria-label="オブジェクトモデル"></div><button class="work-tab-add" id="add-tab" title="タブを追加" aria-label="タブを追加">＋</button></div>
       <div class="workspace-head"><label class="model-name" for="model-title">モデル名：<input id="model-title" placeholder="モデル名" aria-label="モデル名"></label><div class="view-switch" role="group" aria-label="表示モード"><button id="view-cards" aria-pressed="true">オブジェクト</button><button id="view-graph" aria-pressed="false">関係図</button><button id="view-relations" aria-pressed="false">関係一覧</button></div><button class="icon-button" id="focus-toggle" aria-label="選択項目に集中" title="集中ON／OFF（o）" aria-pressed="false">◎</button><button class="icon-button" id="fullscreen" aria-label="全画面表示" title="全画面表示（f）" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path id="fullscreen-icon" d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/></svg></button></div>
       <div id="focus-bar" class="focus-bar" hidden><span id="focus-label"></span><button class="btn" id="exit-focus">集中を解除</button></div>
-      <div class="toolbar edit-actions"><button class="btn" id="add-object-top">＋ オブジェクト</button><button class="btn" id="add-coll-top">＋ コレクション</button><span class="note" id="mode-state" role="status">通常モード</span></div>
+      <div class="toolbar edit-actions"><button class="btn" id="add-object-top">＋ オブジェクト</button><button class="btn" id="add-coll-top">＋ コレクション</button><span class="note" id="mode-state" role="status">通常モード</span><span class="note" id="file-state" hidden></span></div>
       <div id="model-scroll" class="mode-pane">
 
     <section aria-labelledby="objects-title">
@@ -440,7 +440,7 @@ body[data-layout] .work-tabsbar > .work-tabs { flex:0 1 auto; }
     <div class="toolbar file-actions"><button class="btn" id="copy-btn">テキストでコピー</button><button class="btn" id="import-btn">JSON読み込み</button><button class="btn" id="export-btn">このタブをJSON保存</button><button class="btn" id="export-all">全タブをJSON保存</button><input type="file" id="file" accept=".json,application/json" hidden></div>
   </main>
 
-  <footer><span>オブジェクト整理 ／ オブジェクトとコレクション</span><span>ブラウザ内に自動保存。別の端末へ移す場合は全タブをJSON保存してください。</span></footer>
+  <footer><span>オブジェクト整理 ／ オブジェクトとコレクション</span><span id="storage-note">ブラウザ内に自動保存。別の端末へ移す場合は全タブをJSON保存してください。</span></footer>
   <div id="toast" role="status" aria-live="polite"></div>
 
   <datalist id="method-list"><option value="表示"><option value="詳細表示"><option value="編集"><option value="削除"><option value="複製"><option value="保存"><option value="公開する"><option value="非公開にする"></datalist>
@@ -451,6 +451,8 @@ body[data-layout] .work-tabsbar > .work-tabs { flex:0 1 auto; }
     // ===== 設定 =====
     const STORAGE_KEY = "objmodel.data";
     const WORKSPACE_KEY="objmodel.workspace.v1",WORKSPACE_FORMAT="puzzles.object-model.workspace";
+    // Electron版（electron/）だけにある保存ファイル（datas/object_model.json）の読み書き。ブラウザ版では null
+    const fileStore=globalThis.puzzlesFile||null;let fileLoadError="";
     const COLLAPSE_KEY = "objmodel.collapsed";
     const OBJECT_KINDS = { undecided:"未確定", document:"資料（集約の区分は未確定）", concept:"識別子を持つ概念", "aggregate-root":"集約ルート", entity:"エンティティ", "value-object":"値オブジェクト" };
     const TYPES = { text: "テキスト", number: "数値", date: "日付", bool: "はい／いいえ", select: "選択肢", enum: "Enum（列挙型）", ref: "参照" };
@@ -546,6 +548,8 @@ body[data-layout] .work-tabsbar > .work-tabs { flex:0 1 auto; }
       return {format:WORKSPACE_FORMAT,version:1,tabs,active:tabs.some(t=>t.id===raw.active)?raw.active:tabs[0].id};
     }
     function loadWorkspace(){
+      // Electron版は保存ファイルを優先し、ファイルがない・読めないときはlocalStorage（バックアップ）から読み込む
+      if(fileStore){try{const raw=fileStore.load();if(raw)return parseWorkspace(JSON.parse(raw));}catch{fileLoadError=`${fileStore.label} を読み込めませんでした。ブラウザ内のバックアップから開きました。編集するとファイルを上書きします。`;}}
       try{const raw=localStorage.getItem(WORKSPACE_KEY);if(raw)return parseWorkspace(JSON.parse(raw));}catch{}
       let oldCollapsed=[];try{oldCollapsed=JSON.parse(localStorage.getItem(COLLAPSE_KEY)||"[]");}catch{}
       const tab={id:uid(),name:"オブジェクトモデル",data:load(),viewMode:"cards",selected:null,focus:null,collapsed:Array.isArray(oldCollapsed)?oldCollapsed:[]};return {format:WORKSPACE_FORMAT,version:1,tabs:[tab],active:tab.id};
@@ -559,8 +563,16 @@ body[data-layout] .work-tabsbar > .work-tabs { flex:0 1 auto; }
     let savedSnapshot=modelSnapshot();
     function persistWorkspace(){
       const tab=currentTab();tab.data={version:3,objects,collections};tab.selected=selected?{...selected}:null;tab.focus=focusSelection?{...focusSelection}:null;tab.collapsed=[...collapsed];
-      try{localStorage.setItem(WORKSPACE_KEY,JSON.stringify(workspace));}catch{toast("保存できません。全タブをJSON保存してください。");}
+      let stored=true;try{localStorage.setItem(WORKSPACE_KEY,JSON.stringify(workspace));}catch{stored=false;}
+      if(fileStore){saveFile();return;}
+      if(!stored)toast("保存できません。全タブをJSON保存してください。");
     }
+    // Electron版：「全タブをJSON保存」と同じ形式で保存ファイルに書く
+    function saveFile(){
+      const fail=message=>{setFileState("ファイルに保存できません："+message);toast("ファイルに保存できません："+message);};
+      fileStore.save(JSON.stringify(workspace)).then(r=>{if(r===true)setFileState(fileStore.label+" に保存済み");else fail(r);},err=>fail(String(err?.message||err)));
+    }
+    function setFileState(text){const el=document.getElementById("file-state");el.textContent=text;el.hidden=false;}
     function save(){
       const next=modelSnapshot();if(next!==savedSnapshot){past.push(savedSnapshot);if(past.length>80)past.shift();future=[];savedSnapshot=next;}
       persistWorkspace();renderTabs();syncHistory();
@@ -1145,6 +1157,11 @@ body[data-layout] .work-tabsbar > .work-tabs { flex:0 1 auto; }
     });
 
     render();
+    if(fileStore){
+      document.getElementById("storage-note").textContent=`${fileStore.label} に自動保存されます（ブラウザ内にもバックアップします）。`;
+      setFileState(fileLoadError?"ファイルを読み込めませんでした":fileStore.label+" に自動保存");
+      if(fileLoadError)toast(fileLoadError);
+    }
   })();
   </script>
 </body>
