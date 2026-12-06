@@ -271,7 +271,7 @@ button:disabled { cursor: default; }
         <h1>ADR-0015：<span>Electron版はページの対応表でページごとに起動し、保存領域をページごとに分ける</span></h1>
         <p class="lead"><code>electron/</code> のデスクトップ版は、<code>main.js</code> の対応表（ページ名 → HTML・保存ファイル・localStorage のフォルダ）でページを扱う。ページは <code>npm run &lt;ページ名&gt;</code> でページごとに起動し、保存ファイル（<code>electron/datas/&lt;ページ名&gt;.json</code>）とアプリ内の localStorage（<code>puzzles-&lt;ページ名&gt;</code>）をページごとに分ける。起動したページだけが <code>globalThis.puzzlesFile</code> を通して保存ファイルを読み書きする。</p>
         <dl class="metadata">
-          <div><dt>ステータス</dt><dd><span class="status status-proposed">提案中</span></dd></div>
+          <div><dt>ステータス</dt><dd><span class="status status-accepted">承認</span></dd></div>
           <div><dt>決定日</dt><dd>2026.12.06</dd></div>
           <div><dt>決定者</dt><dd>mikunup（リポジトリ管理者）</dd></div>
           <div><dt>関係者</dt><dd>Claude Code（作成）</dd></div>
@@ -377,6 +377,7 @@ button:disabled { cursor: default; }
           <tbody>
             <tr><th scope="row">2026.12.06</th><td><span class="status status-proposed">提案中</span></td><td>初版を作成</td><td>Claude Code</td></tr>
             <tr><th scope="row">2026.12.06</th><td><span class="status status-proposed">提案中</span></td><td>利用者の要望により、メニューでページを切り替える案から、<code>npm run &lt;ページ名&gt;</code> でページごとに起動し、保存領域（保存ファイル・localStorage）をページごとに分ける案に変更。オブジェクトモデルを追加</td><td>Claude Code</td></tr>
+            <tr><th scope="row">2026.12.06</th><td><span class="status status-accepted">承認</span></td><td>利用者が承認</td><td>mikunup</td></tr>
           </tbody>
         </table></div>
       </section>
