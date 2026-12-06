@@ -26,7 +26,7 @@ Contextの対象と機能一覧はブラウザ機能に限定しません。そ�
 
 ## スクリプトはNode.jsで書く
 
-- **業務分析コンテキストの更新フロー**：対象は `context/business-analysis.md` で定義する業務分析コンテキストの `business_flow.html`・`object_model.html` と対応するMDです。他のコンテキストや資料へ一律には適用しません。この対象は「HTML雛形作成 → ブラウザで編集 → JSON保存 → JSONをHTML内の初期データへ反映 → MD生成」の順で更新します。ブラウザで編集しただけではHTMLファイルは更新されません。保存したJSONの内容をHTMLへ反映してから `node build_model_markdown.mjs` を実行し、最後に `node build_model_markdown.mjs --check` を実行します。`business_flow.md`・`object_model.md` は生成物なので直接編集しません。JSONは編集結果の受け渡しに使い、AIへの質問・レビュー・開発にはまずMDを使います（ADR-0010・ADR-0012）。
+- **業務分析コンテキストの更新フロー**：対象は `context/business-analysis.md` で定義する業務分析コンテキストの `business_flow.html`・`object_model.html` と対応するMDです。他のコンテキストや資料へ一律には適用しません。この対象は「HTML雛形作成 → ブラウザで編集 → JSON保存 → JSONをHTML内の初期データへ反映 → MD生成」の順で更新します。ブラウザで編集しただけではHTMLファイルは更新されません。保存したJSONの内容をHTMLへ反映してから `node build_model_markdown.mjs` を実行し、最後に `node build_model_markdown.mjs --check` を実行します。`business_flow.md`・`object_model.md` は生成物なので直接編集しません。JSONは編集結果の受け渡しに使い、AIへの質問・レビュー・開発にはまずMDを使います（ADR-0010・ADR-0012）。HTMLへ反映する前の保存JSON（`electron/datas/*.json`・「全タブをJSON保存」）は、`node build_model_markdown.mjs --from <JSON>` で確認用のMDにできます。確認用のMDはリポジトリで管理せず、`business_flow.md`・`object_model.md` の代わりにしません（ADR-0016）。
 
 リポジトリで使うスクリプトはNode.js（標準モジュールのみ、拡張子 `.mjs`）で書き、Pythonは使いません（ADR-0003）。外部パッケージが必要になる場合は、先に利用者へ確認します。
 
