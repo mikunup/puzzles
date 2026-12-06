@@ -128,23 +128,38 @@ function tryIssue(issue, { fetch }) {
   if (fetch) fetchOrigin();
   const target = resolveTarget(issue);
 
+  // 記録があっても、今ブランチにいるなら、手で戻ったあとの古い記録なので使わない。
   const state = readState(stateFile);
-  const back = state ? state.back : currentPosition();
+  const here = currentPosition();
+  const back = state && !here.branch ? state.back : here;
   git(["switch", "--detach", target.commit], { stdio: ["ignore", "pipe", "inherit"] });
   writeFileSync(stateFile, `${JSON.stringify({ issue, branch: target.branch, commit: target.commit, back }, null, 2)}\n`);
 
   console.log(`#${issue} を取り出しました: ${target.source} の ${target.commit.slice(0, 7)}（detached HEAD）`);
   console.log(`戻り先: ${describe(back)}`);
   console.log("");
-  console.log("戻るとき:");
-  console.log("  node try_issue.mjs --back");
-  console.log(`  （このブランチに try_issue.mjs がなければ: ${switchCommand(back)}）`);
+  if (hasScript(target.commit)) {
+    console.log("戻るとき: node try_issue.mjs --back");
+  } else {
+    console.log("このコミットには try_issue.mjs がないので、--back は使えません。");
+    console.log(`戻るとき: ${switchCommand(back)}`);
+  }
+}
+
+function hasScript(commit) {
+  return tryGit(["cat-file", "-e", `${commit}:try_issue.mjs`]) !== null;
 }
 
 function goBack() {
   const { stateFile } = mainWorktree();
   const state = readState(stateFile);
   if (!state) fail("取り出し中ではありません。");
+  const here = currentPosition();
+  if (here.branch) {
+    rmSync(stateFile);
+    console.log(`すでに ${describe(here)} にいます。手で戻ったあとの古い記録を消しました。`);
+    return;
+  }
   ensureClean();
   const args = state.back.branch ? ["switch", state.back.branch] : ["switch", "--detach", state.back.commit];
   git(args, { stdio: ["ignore", "pipe", "inherit"] });
@@ -159,7 +174,13 @@ function showStatus() {
     console.log(`取り出し中ではありません（今の場所: ${describe(currentPosition())}）。`);
     return;
   }
-  const head = git(["rev-parse", "HEAD"]);
+  const here = currentPosition();
+  if (here.branch) {
+    rmSync(stateFile);
+    console.log(`取り出し中ではありません（今の場所: ${describe(here)}）。手で戻ったあとの古い記録を消しました。`);
+    return;
+  }
+  const head = here.commit;
   console.log(`取り出し中: #${state.issue}（${state.branch} の ${state.commit.slice(0, 7)}）`);
   if (head !== state.commit) console.log(`注意: 今のHEADは ${head.slice(0, 7)} で、取り出したコミットと違います。`);
   console.log(`戻り先: ${describe(state.back)}（node try_issue.mjs --back）`);
